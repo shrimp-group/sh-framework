@@ -17,27 +17,27 @@ sh-framework 是一个基于 Spring Boot 4.0 的 Java 后端基础框架，使�
 | 类别 | 技术 | 版本 | 作用 |
 |------|------|------|------|
 | 语言 | Java | 25 | 编译与运行 |
-| 框架 | Spring Boot | 4.0.6 | 应用框架（继承 spring-boot-starter-parent） |
-| ORM | MyBatis | 4.0.1 (starter) | 数据库访问 |
-| 分页 | PageHelper | 4.0.0 (starter) | MyBatis 分页插件（含自定义 PageInterceptor） |
-| 连接池 | Druid | 1.2.28-SNAPSHOT (Spring Boot 4 适配版) | 数据库连接池 |
-| 数据库 | MySQL | 9.7.0 (connector) | 关系型数据库 |
+| 框架 | Spring Boot | 4.0.10 | 应用框架（继承 spring-boot-starter-parent） |
+| ORM | MyBatis | 4.1.0 (starter) | 数据库访问 |
+| 分页 | PageHelper | 4.1.1 (starter) | MyBatis 分页插件（含自定义 PageInterceptor） |
+| 连接池 | Druid | 1.2.28 (Spring Boot 4 适配版) | 数据库连接池 |
+| 数据库 | MySQL | 26.10.0 (connector) | 关系型数据库 |
 | 缓存 | Redis (Lettuce) | 继承 Spring Boot BOM | 分布式缓存 |
 | 消息队列 | MQTT (Eclipse Paho) | 1.2.5 | IoT 消息通信 |
-| 定时任务 | XXL-Job | 3.4.0 | 分布式任务调度 |
-| API 文档 | Swagger Annotations (v3) | 2.2.49 | OpenAPI 接口描述 |
-| JSON | fastjson2 | 2.0.61 | JSON 序列化/反序列化 |
-| 工具库 | Hutool | 5.8.44 | 通用工具集 |
-| 工具库 | Guava | 33.6.0-jre | Google 核心工具库 |
-| 工具库 | Apache Commons (lang3/collections4) | 3.x / 4.5.0 | 基础工具 |
-| 加密 | BouncyCastle (jdk18on) | 1.84 | JCE 加密扩展 |
+| 定时任务 | XXL-Job | 3.5.0 | 分布式任务调度 |
+| API 文档 | Swagger Annotations (v3) | 3.0.0 | OpenAPI 接口描述 |
+| JSON | fastjson2 | 2.0.66 | JSON 序列化/反序列化 |
+| 工具库 | Hutool | 5.8.48 | 通用工具集 |
+| 工具库 | Guava | 33.8.0-jre | Google 核心工具库 |
+| 工具库 | Apache Commons (lang3/collections4) | 3.x / 4.6.0 | 基础工具 |
+| 加密 | BouncyCastle (jdk18on) | 1.87 | JCE 加密扩展 |
 | 模板 | FreeMarker | 继承 Spring Boot BOM | 邮件模板渲染 |
 | 邮件 | Jakarta Mail | 2.0.2 | 邮件发送 |
 | 二维码 | ZXing | 3.5.4 | 条码/二维码生成 |
 | JWT | jjwt | 0.13.0 | Token 生成与验证 |
-| JS 引擎 | Rhino | 1.9.1 | 脚本执行引擎 |
+| JS 引擎 | Rhino | 1.9.2 | 脚本执行引擎 |
 | 构建 | Maven + flatten-maven-plugin | 1.7.3 | 项目构建与版本管理 |
-| 简化 | Lombok | 1.18.46 | 代码简化（@Data, @Slf4j 等） |
+| 简化 | Lombok | 1.18.48 | 代码简化（@Data, @Slf4j 等） |
 
 ## 目录结构说明
 
@@ -134,7 +134,7 @@ sh-framework/
 ### 模块依赖关系
 
 ```
-spring-boot-starter-parent:4.0.6
+spring-boot-starter-parent:4.0.10
   │
 sh-parent (import sh-bom)
   │
@@ -497,7 +497,6 @@ pagehelper:
 
 ### 已知问题
 
-- sh-mqtt 的 `org.eclipse.paho.client.mqttv3` 版本 `1.2.5` 直接写在 pom.xml 中，未使用 sh-bom 中定义的 `${mqttv3.version}` 属性。
 - sh-mybatis 包含修改版 `PageInterceptor`（在 `com.github.pagehelper` 包下），覆盖了原始 PageHelper 的拦截器。
 - sh-web 的 mysql-connector-j 和 spring-jdbc 标记为 `<optional>true</optional>`，仅用于 ErrorHandler 获取数据库异常信息。
 - sh-mybatis 的 `DeleteByIdMapperProvider` 和 `DeleteByIdsMapperProvider` 中 `#{updateBy}` 必须显式声明 `javaType=String`（即 `#{updateBy, javaType=String}`），否则 MyBatis 会从方法参数类型 `Long` 错误推断 javaType，导致 `MyBatisBoundSqlInterceptor` 注入 String 值时抛出 ClassCastException。

@@ -21,31 +21,32 @@
 
 
         <!-- 三方依赖 -->
-        <commons-collections4.version>4.5.0</commons-collections4.version>
-        <guava.version>33.6.0-jre</guava.version>
-        <weixin-java.version>4.8.0</weixin-java.version>
-        <fastjson2.version>2.0.61</fastjson2.version>
-        <hutool.version>5.8.44</hutool.version>
+        <commons-collections4.version>4.6.0</commons-collections4.version>
+        <guava.version>33.8.0-jre</guava.version>
+        <weixin-java.version>4.8.6.B</weixin-java.version>
+        <fastjson2.version>2.0.66</fastjson2.version>
+        <hutool.version>5.8.48</hutool.version>
         <zxing.version>3.5.4</zxing.version>
         <jjwt.version>0.13.0</jjwt.version>
-        <xxl-job-core.version>3.4.0</xxl-job-core.version>
-        <bouncycastle.version>1.84</bouncycastle.version>
-        <client-java.version>26.0.0</client-java.version>
+        <xxl-job-core.version>3.5.0</xxl-job-core.version>
+        <bouncycastle.version>1.87</bouncycastle.version>
+        <client-java.version>28.0.0</client-java.version>
         <mqttv3.version>1.2.5</mqttv3.version>
         <jakarta.mail.version>2.0.2</jakarta.mail.version>
-        <lombok.version>1.18.46</lombok.version>
+        <lombok.version>1.18.48</lombok.version>
 
-        <druid-spring-boot-4-starter.version>1.2.28-SNAPSHOT</druid-spring-boot-4-starter.version>
-        <mysql-connector-j.version>9.7.0</mysql-connector-j.version>
-        <mybatis-spring-boot-starter.version>4.0.1</mybatis-spring-boot-starter.version>
-        <pagehelper-spring-boot-starter.version>4.0.0</pagehelper-spring-boot-starter.version>
+        <druid-spring-boot-4-starter.version>1.2.28</druid-spring-boot-4-starter.version>
+        <mysql-connector-j.version>26.10.0</mysql-connector-j.version>
+        <mybatis-spring-boot-starter.version>4.1.0</mybatis-spring-boot-starter.version>
+        <pagehelper-spring-boot-starter.version>4.1.1</pagehelper-spring-boot-starter.version>
+        <!-- spring-boot-starter-aop 在 4.0 GA 后中央仓库不再发布 GA 版本，4.0.0-M2 已是最新可用 -->
         <aop.version>4.0.0-M2</aop.version>
 
-        <s3.version>2.42.41</s3.version>
+        <s3.version>2.59.13</s3.version>
         <aliyun-sdk-oss.version>3.18.5</aliyun-sdk-oss.version>
-        <alipay-sdk-java.version>4.40.771.ALL</alipay-sdk-java.version>
-        <rhino.version>1.9.1</rhino.version>
-        <swagger-annotations.version>2.2.49</swagger-annotations.version>
+        <alipay-sdk-java.version>4.40.1097.ALL</alipay-sdk-java.version>
+        <rhino.version>1.9.2</rhino.version>
+        <swagger-annotations.version>3.0.0</swagger-annotations.version>
         <validation.version>4.0.0-M1</validation.version>
     </properties>
 
@@ -225,22 +226,6 @@
                 <version>${lombok.version}</version>
             </dependency>
             
-            <!-- Redis 相关依赖 -->
-            <dependency>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-starter-data-redis</artifactId>
-                <version>${spring-boot-starter-data-redis.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>redis.clients</groupId>
-                <artifactId>jedis</artifactId>
-                <version>${redis.clients.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.lettuce</groupId>
-                <artifactId>lettuce-core</artifactId>
-                <version>${lettuce-core.version}</version>
-            </dependency>
 
 
             <dependency>
