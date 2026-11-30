@@ -17,7 +17,7 @@ sh-framework 是一个基于 Spring Boot 4.0 的 Java 后端基础框架，使�
 | 类别 | 技术 | 版本 | 作用 |
 |------|------|------|------|
 | 语言 | Java | 25 | 编译与运行 |
-| 框架 | Spring Boot | 4.0.10 | 应用框架（继承 spring-boot-starter-parent） |
+| 框架 | Spring Boot | 4.2.0 | 应用框架（继承 spring-boot-starter-parent） |
 | ORM | MyBatis | 4.1.0 (starter) | 数据库访问 |
 | 分页 | PageHelper | 4.1.1 (starter) | MyBatis 分页插件（含自定义 PageInterceptor） |
 | 连接池 | Druid | 1.2.28 (Spring Boot 4 适配版) | 数据库连接池 |
@@ -134,7 +134,7 @@ sh-framework/
 ### 模块依赖关系
 
 ```
-spring-boot-starter-parent:4.0.10
+spring-boot-starter-parent:4.2.0
   │
 sh-parent (import sh-bom)
   │
