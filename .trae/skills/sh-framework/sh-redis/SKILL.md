@@ -19,7 +19,8 @@ com.wkclz.redis
 ├── helper/
 │   ├── RedisHelper            # Redis操作工具（@Component，全数据类型）
 │   ├── RedisLock              # 分布式锁（@Component）
-│   └── RedisIdGenerator       # ID生成器（@Component）
+│   ├── TimestampSequenceGenerator # 时间戳序列ID生成器（@Component）
+│   └── RedisIdGenerator       # ID生成器兼容门面（@Component，委托TimestampSequenceGenerator）
 └── queue/
     ├── RedisMessageQueue<T>   # 消息队列接口
     ├── RedisMessageQueueImpl<T> # 基于List的消息队列实现
@@ -118,9 +119,9 @@ String requestId = redisLock.tryLockWithRetry("order:123", 30, TimeUnit.SECONDS,
 - **DCL懒加载**：Lua脚本的DefaultRedisScript实例双重检查锁初始化
 - **中断处理**：tryLockWithRetry中线程被中断时恢复中断标志位
 
-## RedisIdGenerator — ID生成器
+## RedisIdGenerator — ID生成器（兼容门面）
 
-`@Component`，基于 **时间戳 + Redis自增序列号** 的分布式ID生成器，考虑时间回拨，62进制编码输出短ID。
+`@Component`，对外签名不变，**内部委托 `TimestampSequenceGenerator`**（时间戳序列唯一 ID 生成器）。
 
 ### 使用方式
 
@@ -136,20 +137,23 @@ String userId = idGenerator.generateIdWithType("user");     // 1a2b3c
 String defaultId = idGenerator.generateIdWithType(null);    // 使用"default"
 ```
 
-### ID结构
+### 对外方法
 
-```
-| 相对时间戳(高位) | 机器标识(6位) | 序列号(14位) |
-| (timestamp - 2024-01-01) | machineId | sequence |
-```
+| 方法 | 返回类型 | 说明 |
+|------|----------|------|
+| `generateNumericId(type)` | `long` | 纯数字 ID（压缩前） |
+| `generateNumericIdWithPrefix(prefix)` | `String` | prefix + 纯数字（压缩前） |
+| `generateBase32Id(type)` | `String` | Base32 编码（推荐，全小写+数字） |
+| `generateBase32IdWithPrefix(prefix)` | `String` | prefix + Base32 编码（推荐，全小写+数字） |
+| `generateIdWithType` / `generateIdWithPrefix` / `generateBase62Id` / `generateBase62IdWithPrefix` | `String` | @Deprecated，内部路由 Base32 |
 
-- 基础时间：2024-01-01 00:00:00
-- 序列号：14位，每毫秒最多16384个ID
-- 机器标识：6位，最多64台机器（IP后两字节 & 0x3F）
-- Redis Key：`id:generator:{businessType}`，5秒过期
-- **Redis降级**：不可用时回退到 `generateLocalId()` 纯本地生成
-- **时间回拨**：使用上一次时间戳，拒绝生成"过去"的ID
-- **序列号溢出**：超过16383时自旋等待下一毫秒
+### 内部实现（TimestampSequenceGenerator）
+
+- ID 结构：`yyMMddHHmmss` + 4 位序列号，共 16 位纯数字
+- 序列号由 Redis 按秒协调：`INCRBY id:ts:seq:{businessType}:{epochSecond} step`，key TTL 60 秒，多实例无重复；时间戳与 key 同源同一秒（单次读时钟）
+- 步长自适应随机（按上一秒生成量动态调整），秒内趋势递增
+- **Redis不可用**：抛出异常阻止 ID 生成（宁可不可用，不可重复）
+- **防阻塞**：序列接近耗尽时主动等待下一秒
 
 ## RedisMessageQueue — 消息队列
 

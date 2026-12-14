@@ -93,7 +93,7 @@ sh-framework/
 ├── sh-redis/                  # Redis 模块（缓存、分布式锁、ID 生成、消息队列）
 │   └── src/main/java/com/wkclz/redis/
 │       ├── config/            # RedisConfig, RedisTemplateConfig, RedisKeepAliveConfig
-│       ├── helper/            # RedisHelper, RedisLock, LockHolder, RedisIdGenerator
+│       ├── helper/            # RedisHelper, RedisLock, LockHolder, TimestampSequenceGenerator, RedisIdGenerator（兼容门面）
 │       ├── queue/             # RedisMessageQueue 接口与实现
 │       ├── serializer/        # Fastjson2JsonRedisSerializer
 │       └── ShRedisAutoConfig
@@ -427,7 +427,8 @@ pagehelper:
 | `Md5Tool` / `ShaTool` / `Base64Tool` | sh-tool | 摘要/编码 |
 | `RedisHelper` | sh-redis | Redis 全数据类型操作（String/Hash/List/Set/ZSet） |
 | `RedisLock` | sh-redis | 分布式锁（SETNX + Lua + Watchdog） |
-| `RedisIdGenerator` | sh-redis | ID 生成器（时间戳 + 机器标识 + Redis 自增，Base32 编码，规避大小写不敏感场景唯一性问题） |
+| `TimestampSequenceGenerator` | sh-redis | 时间戳序列 ID 生成器（yyMMddHHmmssxxxx，按秒 Redis INCRBY 协调序列，自适应步长，Redis 不可用阻止生成） |
+| `RedisIdGenerator` | sh-redis | ID 生成器兼容门面（对外签名不变，内部委托 TimestampSequenceGenerator，Base32 编码，规避大小写不敏感场景唯一性问题） |
 | `RedisMessageQueue` | sh-redis | Redis List 消息队列 |
 | `IpHelper` | sh-web | IP 地址解析（x-forwarded-for 链路） |
 | `RequestHelper` | sh-web | 请求工具（路径匹配、域名解析） |

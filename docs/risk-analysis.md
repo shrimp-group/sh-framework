@@ -194,7 +194,7 @@
 **建议**：
 - 小幅回拨（< 5ms）时自旋等待时钟追平。
 - 大幅回拨时记录告警并使用备用 workerId 生成 ID。
-- 参考 `RedisIdGenerator` 的做法，回拨时使用上次时间戳。
+- 参考 `TimestampSequenceGenerator` 的做法，序列号按秒由 Redis 协调，不受时钟回拨影响。
 
 ---
 
@@ -210,15 +210,11 @@
 
 ---
 
-### 3.5 [低] RedisIdGenerator lastTimestamp/lastSequence 非原子操作
+### 3.5 [已修复] RedisIdGenerator lastTimestamp/lastSequence 非原子操作
 
 **位置**：`sh-redis/src/main/java/com/wkclz/redis/helper/RedisIdGenerator.java`
 
-**问题**：`lastTimestamp` 和 `lastSequence` 使用 `volatile` 修饰，但两者的读写不是原子操作。在并发场景下，线程 A 读取 `lastTimestamp` 后，线程 B 可能修改了 `lastSequence`，导致 A 使用了过时的序列号。
-
-**后果**：极低概率生成重复 ID（Redis increment 保证了 Redis 层面的唯一性，但本地降级模式下可能重复）。
-
-**建议**：本地降级模式下使用 `synchronized` 保护 `lastTimestamp` 和 `lastSequence` 的读写，与 `SnowflakeIdWorker` 一致。
+**状态**：已修复（2026-12-14）。`RedisIdGenerator` 已收敛为兼容门面，内部委托 `TimestampSequenceGenerator`（按秒 Redis INCRBY 协调序列 + AtomicLong 本地降级），原 `lastTimestamp`/`lastSequence` 非原子状态已随旧实现移除。
 
 ---
 
@@ -394,7 +390,7 @@ sql.append(" AND update_by = '").append(escapeSql(userCode)).append("'");
 
 **建议**：
 - 支持 `RedisSentinelConfiguration` 和 `RedisClusterConfiguration`，通过配置切换。
-- `RedisIdGenerator` 已有本地降级策略，但 `RedisHelper`/`RedisLock` 无降级，需补充。
+- `TimestampSequenceGenerator` Redis 不可用时直接阻止 ID 生成（宁可不可用不可重复）；`RedisHelper`/`RedisLock` 无降级，需按各自语义补充容错。
 
 ---
 
@@ -469,7 +465,7 @@ sql.append(" AND update_by = '").append(escapeSql(userCode)).append("'");
 - AI Agent 基于故事开发后无法自动验证验收标准。
 
 **建议**：
-- 优先为高风险模块编写单元测试：`BaseMapperProvider`（SQL 生成正确性）、`RedisLock`（并发安全性）、`RedisIdGenerator`（唯一性）、`DynamicDataSource`（路由正确性）。
+- 优先为高风险模块编写单元测试：`BaseMapperProvider`（SQL 生成正确性）、`RedisLock`（并发安全性）、`TimestampSequenceGenerator`（唯一性）、`DynamicDataSource`（路由正确性）。
 - 使用 Testcontainers 进行集成测试（Redis/MySQL/MQTT）。
 - 在 CI 流水线中强制测试覆盖率阈值。
 
@@ -543,7 +539,7 @@ sql.append(" AND update_by = '").append(escapeSql(userCode)).append("'");
 | 5.5.2 | 🟡 中 | 代码质量 | MQTT 配置前缀不一致 | sh-mqtt |
 | 5.5.3 | 🟡 中 | 代码质量 | 异常子类代码完全重复 | sh-core |
 | 2.5 | 🟢 低 | 内存 | BeanUtil 反射缓存无过期 | sh-tool |
-| 3.5 | 🟢 低 | 并发 | RedisIdGenerator 非原子操作 | sh-redis |
+| 3.5 | ✅ 已修复 | 并发 | RedisIdGenerator 非原子操作（已收敛为 TimestampSequenceGenerator 门面） | sh-redis |
 | 5.4.2 | 🟢 低 | 合规 | 开源许可证风险 | sh-bom |
 | 5.5.4 | 🟢 低 | 代码质量 | 注释代码未清理 | sh-tool |
 
