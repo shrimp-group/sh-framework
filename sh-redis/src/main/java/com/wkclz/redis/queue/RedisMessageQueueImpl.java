@@ -14,13 +14,16 @@ import java.util.concurrent.TimeUnit;
 @Slf4j
 // @Component
 public class RedisMessageQueueImpl<T> implements RedisMessageQueue<T> {
-    
+
+    /** List 队列的 Redis key 前缀 */
+    public static final String QUEUE_KEY_PREFIX = "queue:";
+
     @Autowired
     private RedisHelper redisHelper;
-    
+
     private final String queueName;
     private final Class<T> messageType;
-    
+
     /**
      * 构造方法
      *
@@ -37,14 +40,14 @@ public class RedisMessageQueueImpl<T> implements RedisMessageQueue<T> {
         this.queueName = queueName;
         this.messageType = messageType;
     }
-    
+
     /**
      * 获取队列的 Redis 键
      *
      * @return Redis 键
      */
     private String getQueueKey() {
-        return "queue:" + queueName;
+        return QUEUE_KEY_PREFIX + queueName;
     }
     
     @Override

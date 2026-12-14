@@ -94,7 +94,7 @@ sh-framework/
 │   └── src/main/java/com/wkclz/redis/
 │       ├── config/            # RedisConfig, RedisTemplateConfig, RedisKeepAliveConfig
 │       ├── helper/            # RedisHelper, RedisLock, LockHolder, TimestampSequenceGenerator, RedisIdGenerator（兼容门面）
-│       ├── queue/             # RedisMessageQueue 接口与实现
+│       ├── queue/             # RedisMessageQueue/List 轻量模型 + RedisStreamMessageQueueManager/Stream 可靠模型 + MessageListener + Example
 │       ├── serializer/        # Fastjson2JsonRedisSerializer
 │       └── ShRedisAutoConfig
 ├── sh-web/                    # Web 模块（全局异常处理、IP、请求/响应工具、用户名填充）
@@ -429,7 +429,8 @@ pagehelper:
 | `RedisLock` | sh-redis | 分布式锁（SETNX + Lua + Watchdog） |
 | `TimestampSequenceGenerator` | sh-redis | 时间戳序列 ID 生成器（yyMMddHHmmssxxxx，按秒 Redis INCRBY 协调序列，自适应步长，Redis 不可用阻止生成） |
 | `RedisIdGenerator` | sh-redis | ID 生成器兼容门面（对外签名不变，内部委托 TimestampSequenceGenerator，Base32 编码，规避大小写不敏感场景唯一性问题） |
-| `RedisMessageQueue` | sh-redis | Redis List 消息队列 |
+| `RedisMessageQueueManager` | sh-redis | Redis List 消息队列管理器（轻量模型：每订阅一个虚拟线程 + 有界 BLPOP + 异常指数退避；弹出后回调前崩溃存在丢失窗口） |
+| `RedisStreamMessageQueueManager` | sh-redis | Redis Stream 可靠消息队列（消费组 + 自动 XACK + PEL/XCLAIM 重投 + 死信 `{key}:dead`，at-least-once，配置前缀 `sh.redis.queue.*`） |
 | `IpHelper` | sh-web | IP 地址解析（x-forwarded-for 链路） |
 | `RequestHelper` | sh-web | 请求工具（路径匹配、域名解析） |
 | `ResponseHelper` | sh-web | 响应工具（错误写入、Excel 流式输出） |
