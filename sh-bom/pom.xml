@@ -34,6 +34,7 @@
         <mqttv3.version>1.2.5</mqttv3.version>
         <jakarta.mail.version>2.0.2</jakarta.mail.version>
         <lombok.version>1.18.48</lombok.version>
+        <redisson.version>4.9.0</redisson.version>
 
         <druid-spring-boot-4-starter.version>1.2.28</druid-spring-boot-4-starter.version>
         <mysql-connector-j.version>26.10.0</mysql-connector-j.version>
@@ -48,6 +49,7 @@
         <rhino.version>1.9.2</rhino.version>
         <swagger-annotations.version>3.0.0</swagger-annotations.version>
         <validation.version>4.0.0-M1</validation.version>
+        <testcontainers.version>2.0.5</testcontainers.version>
     </properties>
 
 
@@ -187,6 +189,22 @@
                 <groupId>org.eclipse.paho</groupId>
                 <artifactId>org.eclipse.paho.client.mqttv3</artifactId>
                 <version>${mqttv3.version}</version>
+            </dependency>
+
+            <!-- Redisson 分布式锁（仅核心 jar，不用 spring-boot-starter，避免与 spring-data-redis 自动配置冲突） -->
+            <dependency>
+                <groupId>org.redisson</groupId>
+                <artifactId>redisson</artifactId>
+                <version>${redisson.version}</version>
+            </dependency>
+
+            <!-- Testcontainers（test 域集成测试容器，仅管理版本；JUnit 扩展模块 2.x 起更名为 testcontainers-junit-jupiter） -->
+            <dependency>
+                <groupId>org.testcontainers</groupId>
+                <artifactId>testcontainers-bom</artifactId>
+                <version>${testcontainers.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
             </dependency>
 
 

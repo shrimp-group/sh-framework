@@ -2,7 +2,11 @@ package com.wkclz.redis.config;
 
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
+import org.redisson.Redisson;
+import org.redisson.api.RedissonClient;
+import org.redisson.config.Config;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
@@ -41,6 +45,10 @@ public class RedisConfig {
     @Value("${sh.redis.queue.poll-timeout-seconds:2}")
     private long streamPollTimeoutSeconds;
 
+    /** watchdog 模式锁 TTL（毫秒），续期周期 = TTL/3 */
+    @Value("${sh.redis.lock.watchdog-timeout:30000}")
+    private long lockWatchdogTimeout;
+
     @Bean
     public RedisMessageListenerContainer redisMessageListenerContainer(RedisConnectionFactory connectionFactory) {
         RedisMessageListenerContainer container = new RedisMessageListenerContainer();
@@ -66,6 +74,25 @@ public class RedisConfig {
             StreamMessageListenerContainer.create(connectionFactory, options);
         container.start();
         return container;
+    }
+
+    /**
+     * Redisson 客户端，供 RedisLock（分布式锁）使用。
+     * 单机模式，复用 spring.data.redis 连接属性；业务自定义 RedissonClient Bean 时不重复创建
+     */
+    @Bean(destroyMethod = "shutdown")
+    @ConditionalOnMissingBean(RedissonClient.class)
+    public RedissonClient redissonClient() {
+        Config config = new Config();
+        config.useSingleServer()
+            .setAddress("redis://" + host + ":" + port)
+            .setDatabase(database);
+        if (password != null && !password.isEmpty()) {
+            config.setPassword(password);
+        }
+        config.setLockWatchdogTimeout(lockWatchdogTimeout);
+        log.info("RedissonClient init: {}:{}/{} lockWatchdogTimeout={}ms", host, port, database, lockWatchdogTimeout);
+        return Redisson.create(config);
     }
 
 }

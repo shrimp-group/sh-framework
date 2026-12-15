@@ -399,7 +399,7 @@ pagehelper:
 - DCL 双重检查（volatile + synchronized）用于懒加载单例
 - ConcurrentHashMap 用于缓存（如 ENTITY_CACHE、FIELD_CACHE）
 - CompletableFuture 用于异步创建（如动态数据源）
-- RedisLock 使用 SETNX + Lua 原子释放 + Watchdog 自动续期
+- RedisLock 基于 Redisson RLock：可重入、watchdog 自动续期（TTL = sh.redis.lock.watchdog-timeout，默认 30s）、pub/sub 唤醒限时等待
 - 排序白名单校验防止 SQL 注入
 - 敏感配置支持 RSA 密钥库 / AES 对称密钥 / 明文三种模式
 
@@ -426,7 +426,7 @@ pagehelper:
 | `AesTool` / `DesTool` / `RsaTool` | sh-tool | 对称/非对称加密 |
 | `Md5Tool` / `ShaTool` / `Base64Tool` | sh-tool | 摘要/编码 |
 | `RedisHelper` | sh-redis | Redis 全数据类型操作（String/Hash/List/Set/ZSet） |
-| `RedisLock` | sh-redis | 分布式锁（SETNX + Lua + Watchdog） |
+| `RedisLock` | sh-redis | 分布式锁（Redisson RLock：可重入、watchdog 自动续期、pub/sub 限时等待） |
 | `TimestampSequenceGenerator` | sh-redis | 时间戳序列 ID 生成器（yyMMddHHmmssxxxx，按秒 Redis INCRBY 协调序列，自适应步长，Redis 不可用阻止生成） |
 | `RedisIdGenerator` | sh-redis | ID 生成器兼容门面（对外签名不变，内部委托 TimestampSequenceGenerator，Base32 编码，规避大小写不敏感场景唯一性问题） |
 | `RedisMessageQueueManager` | sh-redis | Redis List 消息队列管理器（轻量模型：每订阅一个虚拟线程 + 有界 BLPOP + 异常指数退避；弹出后回调前崩溃存在丢失窗口） |
