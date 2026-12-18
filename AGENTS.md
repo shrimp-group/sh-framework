@@ -5,7 +5,7 @@
 sh-framework 是一个基于 Spring Boot 4.0 的 Java 后端基础框架，使用 Java 25 编译。项目采用 Maven 多模块结构，提供通用的基础设施能力，包括 ORM、缓存、MQ、动态数据源、定时任务等。
 
 框架的核心目标是：**为业务系统提供开箱即用的基础设施层**，让业务开发者只需关注业务逻辑本身。通过 BaseEntity + BaseMapper + BaseService 的泛型体系，实现单表 CRUD 零代码；通过 MyBatis 拦截器链自动填充审计字段；通过统一响应 R + 全局异常处理 ErrorHandler 规范 API 输出；通过 SPI 机制（UserNameProvider）实现框架与业务系统的松耦合。
-在 sh-core 提供会话信息契约（PrincipalContext），底层模块通过它获取用户信息，鉴权模块通过它写入用户会话信息。
+在 sh-core 提供会话信息契约（IdentityContext），底层模块通过它获取用户信息，鉴权模块通过它写入用户会话信息；上下文经 Micrometer context-propagation 在 @Async/线程池中自动传递。
 
 - **GroupId**: `com.wkclz.framework`
 - **版本管理**: 使用 `${revision}` 占位符 + flatten-maven-plugin 管理版本
@@ -36,6 +36,7 @@ sh-framework 是一个基于 Spring Boot 4.0 的 Java 后端基础框架，使�
 | 二维码 | ZXing | 3.5.4 | 条码/二维码生成 |
 | JWT | jjwt | 0.13.0 | Token 生成与验证 |
 | JS 引擎 | Rhino | 1.9.2 | 脚本执行引擎 |
+| 异步上下文 | Micrometer context-propagation | 1.2.1（Boot BOM 链管理） | ThreadLocal 上下文跨线程传递 |
 | 构建 | Maven + flatten-maven-plugin | 1.7.3 | 项目构建与版本管理 |
 | 简化 | Lombok | 1.18.48 | 代码简化（@Data, @Slf4j 等） |
 
@@ -63,7 +64,7 @@ sh-framework/
 │       ├── exception/         # CommonException + 7 个子类
 │       ├── log/               # MaskingPatternLayout（日志脱敏）
 │       ├── spi/               # UserNameProvider（SPI 接口）
-│       └── user/              # PrincipalContext（会话信息契约，ThreadLocal + Principal 内部类）
+│       └── identity/          # IdentityContext（会话信息契约，可空 ThreadLocal + 异步传递 accessor）、UserIdentity
 ├── sh-mybatis/                # MyBatis 模块（BaseMapper、BaseService、拦截器、SQL Provider）
 │   └── src/main/java/com/wkclz/mybatis/
 │       ├── annotation/        # @Blob
@@ -101,7 +102,9 @@ sh-framework/
 │   └── src/main/java/com/wkclz/web/
 │       ├── annotation/        # @AtLeastOneNotNull + Validator
 │       ├── bean/              # IdReq, RemoveReq, UpdateReq, PageReq, EntityResp, RestInfo
+│       ├── config/            # ContextPropagationConfig（异步上下文装饰器）、ShWebMvcConfigurer
 │       ├── helper/            # IpHelper, RequestHelper, ResponseHelper, RestHelper, LocalThreadHelper
+│       ├── interceptor/       # ThreadLocalCleanupInterceptor（请求完成后清理 LocalThreadHelper）
 │       ├── rest/              # ErrorHandler, UserNameBodyAdvice
 │       └── ShWebAutoConfig
 ├── sh-xxljob/                 # XXL-Job 定时任务模块
@@ -143,7 +146,7 @@ sh-parent (import sh-bom)
   │       spring-beans, guava, fastjson2, zxing, hutool-all, rhino]
   │
   ├─ sh-core ──> sh-tool
-  │    └─ [lombok, spring-boot-starter-test, swagger-annotations]
+  │    └─ [lombok, spring-boot-starter-test, swagger-annotations, context-propagation]
   │
   ├─ sh-mybatis ──> sh-core
   │    └─ [druid-spring-boot-4-starter, mysql-connector-j,
@@ -287,9 +290,11 @@ Database
 
 ### 用户上下文
 
-- `PrincipalContext`：会话信息契约，基于 `ThreadLocal<Principal>` 的用户上下文（位于 sh-core）
-- `cache(Principal)` / `getPrincipal()` / `getUserCode()` / `getUsername()` / `getNickname()` / `getAppCode()` / `getAuthIdentifier()` / `clear()`
-- `Principal` 内部类字段：userCode / username / nickname / appCode / authIdentifier
+- `IdentityContext`：会话信息契约，基于可空 `ThreadLocal<IdentityContext>` 的用户上下文（位于 sh-core）
+- `set(UserIdentity, token)`（identity 必填，token 可为 null）/ `get()` / `getToken()` / `getUserCode()` / `getUsername()` / `getNickname()` / `getAvatar()` / `getAttribute(key)` / `setAppCode()` / `setTenantCode()` / `clear()`
+- `UserIdentity` 字段：userCode / username / nickname / avatar / gender / attributes（扩展属性，如 openid）
+- 异步传递：已注册 Micrometer `ThreadLocalAccessor`（key `sh.identity`），sh-web 自动为 Boot task executor（线程池/虚拟线程两种模式）装配 `ContextPropagatingTaskDecorator`，@Async/池任务提交时自动快照、执行前恢复、执行后清理，下游零配置
+- 已知局限：自建线程池（未走 Boot builder）需业务自行用 `ContextSnapshot.wrap` / `ContextPropagatingTaskDecorator` 包装；ForkJoinPool.commonPool 不覆盖
 
 ### 数据库操作
 
@@ -441,7 +446,7 @@ pagehelper:
 | `MailUtil` | sh-spring | 邮件发送（HTML / 内嵌图片 / 附件） |
 | `PageQuery` | sh-mybatis | 分页查询工具（支持 BaseEntity 和 Pageable 接口） |
 | `MqttProducer` | sh-mqtt | MQTT 消息发布（即时 / 延时 / 批量） |
-| `PrincipalContext` | sh-core | 会话信息契约（Principal 读取/写入上下文，基于 ThreadLocal，含 Principal 内部类：userCode/username/nickname/appCode/authIdentifier） |
+| `IdentityContext` | sh-core | 会话信息契约（可空 ThreadLocal + Micrometer accessor 异步传递，含 UserIdentity：userCode/username/nickname/avatar/gender/attributes） |
 
 ## 配置属性前缀
 
@@ -482,7 +487,7 @@ pagehelper:
 ### 避免破坏的现有模式
 
 - **BaseMapper 的 14 个方法**：所有 SQL 由 Provider 动态生成，不要在 BaseMapper 中添加 XML 映射。
-- **拦截器自动填充**：createBy / updateBy 由 `MyBatisUpdateInterceptor` 从 `PrincipalContext` 自动设置，不要在业务代码中手动赋值。
+- **拦截器自动填充**：createBy / updateBy 由 `MyBatisUpdateInterceptor` 从 `IdentityContext` 自动设置（异步线程中由 context-propagation 自动恢复），不要在业务代码中手动赋值。
 - **PageHelper 分页**：`BaseService.selectPage()` 内部使用 `selectCountByEntity` + `selectByEntityWithLimit` 实现分页，不要在 Service 层再调用 PageHelper.startPage()。
 - **逻辑删除**：`deleted` 字段由 `buildWhereClause()` 自动追加 `deleted = 0`，不要在业务 SQL 中手动添加此条件。
 - **乐观锁强校验**：按 id 更新（`updateById` / `updateByIdSelective`）时实体 version 必填，为 null 时抛 `ValidationException`，调用方必须携带查询所得的 version 值。

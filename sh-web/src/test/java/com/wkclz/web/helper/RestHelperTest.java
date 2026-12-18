@@ -165,13 +165,10 @@ class RestHelperTest {
     }
 
     /**
-     * 反射调用 extractReturnType 方法
+     * 调用 RestAnnotationHelper.extractReturnType 提取返回类型（方法已从 RestHelper 迁移至此）
      */
-    private void invokeExtractReturnType(Method method, RestInfo restInfo) throws Exception {
-        java.lang.reflect.Method extractMethod = RestHelper.class.getDeclaredMethod(
-            "extractReturnType", Method.class, RestInfo.class);
-        extractMethod.setAccessible(true);
-        extractMethod.invoke(null, method, restInfo);
+    private void invokeExtractReturnType(Method method, RestInfo restInfo) {
+        RestAnnotationHelper.extractReturnType(method, restInfo);
     }
 
     /**
