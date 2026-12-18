@@ -54,7 +54,7 @@ sh-framework/
 │   └── pom.xml                # 仅 dependencyManagement，无 Java 代码
 ├── sh-tool/                   # 工具类模块（无框架内部依赖，最底层）
 │   └── src/main/java/com/wkclz/tool/
-│       ├── tools/             # 加密工具（AES/DES/RSA/MD5/SHA/Base64/Regular）
+│       ├── tools/             # 加密工具（DES/RSA/MD5/SHA/Base64/Regular）
 │       └── utils/             # 通用工具（String/Date/Json/Bean/File/Network/QrCode/JS 等）
 ├── sh-core/                   # 核心模块（实体、异常、枚举、用户上下文、注解）
 │   └── src/main/java/com/wkclz/core/
@@ -77,7 +77,7 @@ sh-framework/
 │       └── ShMyBatisAutoConfig
 ├── sh-spring/                 # Spring 扩展模块（上下文、配置、雪花ID、邮件）
 │   └── src/main/java/com/wkclz/spring/
-│       ├── config/            # SpringContextHolder, Sys, SystemConfig, SensitiveConfigEncryptor/Decryptor
+│       ├── config/            # SpringContextHolder, Sys, SystemConfig, ConfigCryptoHelper, EncryptablePropertySource, SensitiveConfigEnvironmentPostProcessor（ENC 透明解密）
 │       ├── helper/            # SnowflakeHelper
 │       ├── utils/             # MailUtil, FreeMarkerTemplateUtil
 │       └── ShSpringAutoConfig
@@ -154,7 +154,7 @@ sh-parent (import sh-bom)
   │
   ├─ sh-spring ──> sh-core
   │    └─ [spring-boot-starter, spring-boot-starter-freemarker,
-  │       spring-boot-starter-mail, jakarta.mail, bcpkix-jdk18on]
+  │       spring-boot-starter-mail, jakarta.mail]
   │
   ├─ sh-dynamicdb ──> sh-mybatis + sh-spring
   │    └─ [spring-boot-starter-aop, lombok]
@@ -406,7 +406,7 @@ pagehelper:
 - CompletableFuture 用于异步创建（如动态数据源）
 - RedisLock 基于 Redisson RLock：可重入、watchdog 自动续期（TTL = sh.redis.lock.watchdog-timeout，默认 30s）、pub/sub 唤醒限时等待
 - 排序白名单校验防止 SQL 注入
-- 敏感配置支持 RSA 密钥库 / AES 对称密钥 / 明文三种模式
+- 敏感配置 ENC(...) 由 SensitiveConfigEnvironmentPostProcessor 在 Environment 层全属性透明解密，口令仅经环境变量 SH_CONFIG_DECRYPT_PASSWORD 注入（AES-GCM 认证加密，PBKDF2WithHmacSHA512 派生），缺失 fail-fast
 
 ## 关键工具类
 
@@ -427,7 +427,7 @@ pagehelper:
 | `ClassUtil` | sh-tool | 类扫描工具 |
 | `CompressUtil` | sh-tool | 压缩工具 |
 | `CheckPwdUtil` | sh-tool | 密码强度检查 |
-| `AesTool` / `DesTool` / `RsaTool` | sh-tool | 对称/非对称加密 |
+| `DesTool` / `RsaTool` | sh-tool | 对称/非对称加密 |
 | `Md5Tool` / `ShaTool` / `Base64Tool` | sh-tool | 摘要/编码 |
 | `RedisHelper` | sh-redis | Redis 全数据类型操作（String/Hash/List/Set/ZSet） |
 | `RedisLock` | sh-redis | 分布式锁（Redisson RLock：可重入、watchdog 自动续期、pub/sub 限时等待） |
@@ -442,6 +442,7 @@ pagehelper:
 | `LocalThreadHelper` | sh-web | 线程上下文（ThreadLocal<ConcurrentHashMap>） |
 | `SpringContextHolder` | sh-spring | Spring 上下文全局持有器（静态获取 Bean） |
 | `SnowflakeHelper` | sh-spring | 雪花 ID 辅助类（HuTool Snowflake，workerId 显式配置，未配置 fail-fast） |
+| `ConfigCryptoHelper` | sh-spring | 配置值 AES-GCM 加解密与 CLI（ENC(...) 透明解密底层实现） |
 | `MailUtil` | sh-spring | 邮件发送（HTML / 内嵌图片 / 附件） |
 | `PageQuery` | sh-mybatis | 分页查询工具（支持 BaseEntity 和 Pageable 接口） |
 | `MqttProducer` | sh-mqtt | MQTT 消息发布（即时 / 延时 / 批量） |
@@ -459,10 +460,7 @@ pagehelper:
 | `sh.xxl-job.*` | sh-xxljob | XXL-Job 配置 |
 | `sh.dynamicdb.cache-second` | sh-dynamicdb | 数据源缓存时间（秒，默认 60） |
 | `sh.dynamicdb.cleanup-interval-second` | sh-dynamicdb | 清理间隔（秒，默认 120） |
-| `sh.config.keystore.path` | sh-spring | RSA 密钥库路径 |
-| `sh.config.keystore.alias` | sh-spring | 密钥库别名 |
-| `sh.config.keystore.password` | sh-spring | 密钥库密码 |
-| `sh.config.decrypt-aes-key` | sh-spring | AES 解密密钥 |
+| `SH_CONFIG_DECRYPT_PASSWORD`（环境变量） | sh-spring | 敏感配置解密口令（唯一来源，无配置文件入口） |
 | `alarm.email.*` | sh-spring | 告警邮件配置 |
 | `spring.application.name` | sh-spring | 应用名（XXL-Job appName 默认取此值） |
 | `spring.profiles.active` | sh-spring | 环境标识（推断 EnvType） |
@@ -477,7 +475,7 @@ pagehelper:
 4. **实体规范**：业务实体必须继承 `BaseEntity`，以获得分页、查询、逻辑删除、乐观锁、审计字段自动填充等能力。
 5. **异常规范**：使用 `XxxException.of("message: {}", arg)` 静态工厂方法，不要 `new XxxException(String.format(...))`。
 6. **消息格式化**：使用 `StringFormat.of()` 格式化异常消息，不要使用字符串拼接。
-7. **敏感配置**：密码、密钥不要硬编码，使用配置注入或环境变量，敏感值使用 `ENC(...)` 包裹并配置解密方式。
+7. **敏感配置**：密码、密钥不要硬编码，敏感值使用 `ENC(...)` 包裹，由 SensitiveConfigEnvironmentPostProcessor 透明解密，口令仅经环境变量 SH_CONFIG_DECRYPT_PASSWORD 注入，无需配置文件入口。
 8. **MyBatis 拦截器链**：修改拦截器时注意执行顺序（Query → Update → BoundSql），以及 `@Blob` / `deleted` / `version` 的自动处理逻辑。
 9. **Redis 操作容错**：`RedisHelper` 所有方法 try-catch 返回默认值（false/null/0），不向上抛出。如果业务需要感知 Redis 异常，需自行处理。
 10. **MQTT 配置前缀**：MQTT 使用 `shrimp.cloud.mqtt.*` 而非 `sh.mqtt.*`，修改配置时注意区分。
@@ -506,6 +504,8 @@ pagehelper:
 - sh-mybatis 包含修改版 `PageInterceptor`（在 `com.github.pagehelper` 包下），覆盖了原始 PageHelper 的拦截器。
 - sh-web 的 mysql-connector-j 和 spring-jdbc 标记为 `<optional>true</optional>`，仅用于 ErrorHandler 获取数据库异常信息。
 - sh-mybatis 的 `DeleteByIdMapperProvider` 和 `DeleteByIdsMapperProvider` 中 `#{updateBy}` 必须显式声明 `javaType=String`（即 `#{updateBy, javaType=String}`），否则 MyBatis 会从方法参数类型 `Long` 错误推断 javaType，导致 `MyBatisBoundSqlInterceptor` 注入 String 值时抛出 ClassCastException。
+- 敏感配置 ENC() 透明解密仅覆盖 EnvironmentPostProcessor 执行时已存在的 EnumerablePropertySource：EPP 之后动态新增的 PropertySource 与非 EnumerablePropertySource 来源的 ENC() 值不参与透明解密。
+- Boot 4.2 中 EnvironmentPostProcessor 接口位于 org.springframework.boot 根包（sh-spring 的 SensitiveConfigEnvironmentPostProcessor 经 META-INF/spring.factories 注册）。
 
 ## 用户故事索引
 
@@ -581,7 +581,7 @@ pagehelper:
 
 | 故事ID | 文档 | 标题 | 优先级 |
 |--------|------|------|--------|
-| US-027 | [US-027-加密工具集.md](docs/stories/US-027-加密工具集.md) | 加密工具集（AES/DES/RSA/MD5/SHA/Base64） | 高 |
+| US-027 | [US-027-加密工具集.md](docs/stories/US-027-加密工具集.md) | 加密工具集（DES/RSA/MD5/SHA/Base64，AES 已迁移 ConfigCryptoHelper） | 高 |
 | US-028 | [US-028-字符串格式化与Bean操作工具.md](docs/stories/US-028-字符串格式化与Bean操作工具.md) | 字符串格式化与 Bean 操作工具 | 高 |
 | US-029 | [US-029-综合工具集.md](docs/stories/US-029-综合工具集.md) | 综合工具集（日期/文件/网络/验证码/二维码/JS引擎） | 中 |
 

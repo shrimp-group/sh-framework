@@ -1,6 +1,6 @@
 ---
 name: "sh-tool"
-description: "sh-framework 底层工具模块知识库。提供加密(AES/DES/RSA/MD5/SHA/Base64)、字符串格式化、日期、Bean操作、文件IO、网络、雪花ID、验证码、二维码、JS引擎等工具。当涉及 sh-tool 模块的代码编写、工具选型、类使用时调用。"
+description: "sh-framework 底层工具模块知识库。提供加密(DES/RSA/MD5/SHA/Base64)、字符串格式化、日期、Bean操作、文件IO、网络、雪花ID、验证码、二维码、JS引擎等工具。当涉及 sh-tool 模块的代码编写、工具选型、类使用时调用。"
 ---
 
 # sh-tool 模块知识库
@@ -15,12 +15,11 @@ com.wkclz.tool
 │   ├── JavaField          # 字段描述Bean（fieldName, columnName, getter, setter, notNull, clazz）
 │   └── SystemBaseInfo     # 系统基础信息（10个静态内部类：Disk, Memory, GC, Thread等）
 ├── tools/                  # 加密工具集
-│   ├── AesTool            # AES对称加密（128/192/256位，SHA1PRNG密钥，ECB/PKCS5Padding）
 │   ├── DesTool            # DES对称加密（56位密钥）
 │   ├── RsaTool            # RSA非对称加密（基于Hutool SecureUtil.rsa()，支持1024/2048/4096位）
 │   ├── Md5Tool            # MD5哈希（16/32位大小写，正则校验）
 │   ├── ShaTool            # SHA哈希（SHA-1/256/384/512，算法白名单校验）
-│   ├── Base64Tool         # Base64编解码（被AesTool/DesTool/RsaTool依赖）
+│   ├── Base64Tool         # Base64编解码（被DesTool/RsaTool依赖）
 │   └── RegularTool        # 正则工具（9种预编译常量：手机号/邮箱/IP/URL等，Pattern缓存）
 └── utils/                  # 通用工具集
     ├── StringFormat        # 字符串格式化（{}占位符 + ${var}命名变量 + ${var}[条件渲染]）
@@ -32,7 +31,7 @@ com.wkclz.tool
     ├── FileUtil            # 文件操作（读写删除，临时目录，文件大小格式化，不允许覆盖已有文件）
     ├── CompressUtil        # ZIP压缩解压（保留目录结构，防ZIP Slip路径穿越攻击）
     ├── NetworkUtil         # 网络工具（服务器IP获取，排除lo/docker接口，内网IP判断）
-    ├── SecretUtil          # 安全综合工具（AES密码加解密，验证码生成，UUID，AES密钥生成）
+    ├── SecretUtil          # 安全综合工具（验证码生成，UUID，盐值/密钥生成，数字32进制编码）
     ├── CheckPwdUtil        # 密码强度校验（加权评分0-100，连续/重复字符减分，多种类型加分）
     ├── ClassUtil           # 类扫描工具（包下Class扫描，接口实现类查找，含父类方法获取）
     ├── IntegerUtil         # 整数列表转换（字符串按分隔符转Integer/Long列表，仅保留正整数）
@@ -44,6 +43,8 @@ com.wkclz.tool
     ├── AreaUtil            # [已注释] 行政区划爬虫
     └── EnumUtil            # [已注释] 枚举字典工具
 ```
+
+> 变更记录（2026-12-18 T6 重构）：AesTool（AES-ECB+SHA1PRNG）已于 2026-12-18 T6 重构中移除，配置加密场景改用 sh-spring 的 ConfigCryptoHelper（AES-GCM）；SecretUtil 已移除可逆密码方法（getEncryptPassword / getDecryptPassword / GENERAL_SALT）。
 
 ## 核心类使用指南
 
@@ -84,10 +85,6 @@ List<TargetObj> list = BeanUtil.cp(sourceList, TargetObj.class);
 ### 加密工具使用
 
 ```java
-// AES加密/解密
-String encrypted = AesTool.encrypt("明文", "种子");
-String decrypted = AesTool.decrypt(encrypted, "种子");
-
 // RSA密钥对生成与加解密
 String[] keyPair = RsaTool.genKeyPair(2048);  // [privateKey, publicKey]
 String encrypted = RsaTool.encryptByPublicKey("明文", publicKey);
@@ -96,16 +93,14 @@ String decrypted = RsaTool.decryptByPrivateKey(encrypted, privateKey);
 // MD5哈希
 String hash = Md5Tool.md5lowerCase32("内容");  // 32位小写
 
-// 密码加解密（推荐带盐方式）
-String encryptPwd = SecretUtil.getEncryptPassword("密码", "盐值");
-String decryptPwd = SecretUtil.getDecryptPassword(encryptPwd, "盐值");
+// 盐值/密钥生成（UUID+时间戳MD5，32位）
+String key = SecretUtil.getKey();
 ```
 
 ## 类间依赖关系
 
 ```
-Base64Tool ◄── AesTool / DesTool / RsaTool（加解密结果的Base64编解码）
-AesTool ◄── SecretUtil（密码加解密）
+Base64Tool ◄── DesTool / RsaTool（加解密结果的Base64编解码）
 Md5Tool ◄── SecretUtil（密钥生成）/ JsUtil（JS脚本MD5缓存指纹）
 RegularTool ◄── IntegerUtil（正整数校验）
 StringUtil ◄── MapUtil（Map key下划线转驼峰）
@@ -120,5 +115,5 @@ SystemBaseInfo ◄── ServerStateUtil（JVM指标数据结构）
 - **缓存模式**：BeanUtil、RegularTool、JsUtil均使用ConcurrentHashMap缓存反射/编译结果
 - **工具类规范**：StringFormat为final类+私有构造函数；ValidateCode私有构造函数
 - **线程安全**：BeanUtil/JsUtil的缓存初始化使用synchronized
-- **安全设计**：CompressUtil防ZIP Slip路径穿越；SecretUtil默认盐方法@Deprecated；FileUtil.writeFile()不允许覆盖
+- **安全设计**：CompressUtil防ZIP Slip路径穿越；FileUtil.writeFile()不允许覆盖
 - **异常处理**：统一使用RuntimeException包装受检异常

@@ -1,7 +1,6 @@
 package com.wkclz.spring.utils;
 
 
-import com.sun.mail.util.MailSSLSocketFactory;
 import jakarta.mail.*;
 import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
@@ -10,7 +9,6 @@ import org.springframework.core.io.FileSystemResource;
 import org.springframework.mail.javamail.MimeMessageHelper;
 
 import java.io.File;
-import java.security.GeneralSecurityException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
@@ -137,14 +135,11 @@ public class MailUtil {
             if (toEmailArray.length < 1) {
                 throw new RuntimeException("收件人不能为空！");
             }
-            MailSSLSocketFactory sf = new MailSSLSocketFactory();
-            sf.setTrustAllHosts(true);
             // 使用独立的 Properties 而非 System.getProperties()，避免污染全局系统属性
             Properties properties = new Properties();
             properties.setProperty("mail.smtp.host", emailHost);
             properties.put("mail.smtp.auth", "true");
             properties.put("mail.smtp.ssl.enable", "true");
-            properties.put("mail.smtp.ssl.socketFactory", sf);
             Session session = Session.getDefaultInstance(properties, new Authenticator() {
                 @Override
                 public PasswordAuthentication getPasswordAuthentication() {
@@ -199,7 +194,7 @@ public class MailUtil {
             }
             // 发送邮件
             Transport.send(mimeMessage);
-        } catch (MessagingException | GeneralSecurityException e) {
+        } catch (MessagingException e) {
             logger.error(e.getMessage(), e);
         }
     }

@@ -13,7 +13,7 @@ import java.util.Base64;
 public class RsaTool {
 
     public static String[] genKeyPair() {
-        return genKeyPair(1024);
+        return genKeyPair(2048);
     }
 
     public static String[] genKeyPair(Integer keySize) {
