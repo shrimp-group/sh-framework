@@ -1,68 +1,77 @@
 package com.wkclz.spring.helper;
 
-
+import cn.hutool.core.lang.Snowflake;
 import com.wkclz.core.exception.SystemException;
-import com.wkclz.spring.config.Sys;
-import com.wkclz.tool.utils.SnowflakeIdWorker;
-
-import java.net.NetworkInterface;
-import java.net.SocketException;
-import java.util.Enumeration;
+import com.wkclz.spring.config.SpringContextHolder;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.env.Environment;
 
 /**
+ * 雪花 ID 辅助类，workerId/datacenterId 由环境变量或配置属性显式分配，workerId 未配置时 fail-fast
+ *
  * @author shrimp
  */
 public class SnowflakeHelper {
 
-    private static SnowflakeIdWorker SFIW = null;
+    private static final Logger logger = LoggerFactory.getLogger(SnowflakeHelper.class);
 
-    // 生成唯一序列
+    public static final String WORKER_ID_ENV = "SH_SNOWFLAKE_WORKER_ID";
+    public static final String WORKER_ID_PROPERTY = "sh.snowflake.worker-id";
+    public static final String DATACENTER_ID_ENV = "SH_SNOWFLAKE_DATACENTER_ID";
+    public static final String DATACENTER_ID_PROPERTY = "sh.snowflake.datacenter-id";
+    public static final Long DEFAULT_DATACENTER_ID = 0L;
+    private static final long MIN_ID = 0L;
+    private static final long MAX_ID = 31L;
+
+    private static Snowflake SNOWFLAKE = null;
+
+    /**
+     * 生成唯一序列，首次调用懒初始化
+     */
     public static synchronized long getSnowflakeId() {
-        if (SFIW == null) {
-            long workId = SnowflakeHelper.getWorkId();
-            long datacenterId = SnowflakeHelper.getDatacenterId();
-            SFIW = new SnowflakeIdWorker(workId, datacenterId);
+        if (SNOWFLAKE == null) {
+            Environment env = SpringContextHolder.getApplicationContext().getEnvironment();
+            long workerId = resolveId(env, "workerId", WORKER_ID_ENV, WORKER_ID_PROPERTY, null);
+            long datacenterId = resolveId(env, "datacenterId", DATACENTER_ID_ENV, DATACENTER_ID_PROPERTY, DEFAULT_DATACENTER_ID);
+            SNOWFLAKE = new Snowflake(workerId, datacenterId);
+            logger.info("Snowflake init, workerId: {}, datacenterId: {}", workerId, datacenterId);
         }
-        return SFIW.nextId();
+        return SNOWFLAKE.nextId();
     }
 
     /**
-     * 获取机器编码 (0~31)
+     * 解析 ID 配置：环境变量优先于配置属性，空白视为未配置；无默认值且未配置时 fail-fast
      */
-    private static long getWorkId() {
-        StringBuilder sb = new StringBuilder();
-        Enumeration<NetworkInterface> e = null;
+    static long resolveId(Environment env, String idName, String envKey, String propertyKey, Long defaultId) {
+        String value = env.getProperty(envKey);
+        if (isBlank(value)) {
+            value = env.getProperty(propertyKey);
+        }
+        if (isBlank(value)) {
+            if (defaultId == null) {
+                logger.error("雪花ID {} 未配置, envKey: {}, propertyKey: {}", idName, envKey, propertyKey);
+                throw SystemException.of("雪花ID {} 未配置, 请设置环境变量 {} 或配置项 {} (取值 0~31)", idName, envKey, propertyKey);
+            }
+            return defaultId;
+        }
+
+        value = value.trim();
+        long id;
         try {
-            e = NetworkInterface.getNetworkInterfaces();
-        } catch (SocketException e1) {
-            throw SystemException.of("获取机器编码失败");
+            id = Long.parseLong(value);
+        } catch (NumberFormatException e) {
+            logger.error("雪花ID {} 配置值非法: {}", idName, value);
+            throw SystemException.of("雪花ID {} 配置值 {} 非法, 取值 0~31", idName, value);
         }
-        while (e.hasMoreElements()) {
-            NetworkInterface ni = e.nextElement();
-            sb.append(ni.toString());
+        if (id < MIN_ID || id > MAX_ID) {
+            logger.error("雪花ID {} 配置值越界: {}", idName, value);
+            throw SystemException.of("雪花ID {} 配置值 {} 越界, 取值 0~31", idName, value);
         }
-        // hashCode 可能为负数，需取绝对值后对 maxWorkerId(31) 取模
-        long hashCode = sb.toString().hashCode();
-        return Math.abs(hashCode % 31L);
+        return id;
     }
 
-    /**
-     * 获取数据中心编码 (0~31)
-     */
-    private static long getDatacenterId() {
-        // hashCode 可能为负数，需取绝对值后对 maxDatacenterId(31) 取模
-        long hashCode = Sys.getCurrentEnv().hashCode();
-        return Math.abs(hashCode % 31L);
+    private static boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
     }
-
-    /*
-    public static void main(String[] args) {
-        for (int i = 0; i < 1000; i++) {
-            long snowflakeId = SnowflakeHelper.getSnowflakeId();
-            System.out.println(snowflakeId);
-        }
-    }
-    */
-
-
 }

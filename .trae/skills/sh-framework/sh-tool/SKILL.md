@@ -32,7 +32,6 @@ com.wkclz.tool
     ├── FileUtil            # 文件操作（读写删除，临时目录，文件大小格式化，不允许覆盖已有文件）
     ├── CompressUtil        # ZIP压缩解压（保留目录结构，防ZIP Slip路径穿越攻击）
     ├── NetworkUtil         # 网络工具（服务器IP获取，排除lo/docker接口，内网IP判断）
-    ├── SnowflakeIdWorker   # 雪花ID生成器（64位：1符号+41时间+5数据中心+5机器+12序列，synchronized线程安全）
     ├── SecretUtil          # 安全综合工具（AES密码加解密，验证码生成，UUID，AES密钥生成）
     ├── CheckPwdUtil        # 密码强度校验（加权评分0-100，连续/重复字符减分，多种类型加分）
     ├── ClassUtil           # 类扫描工具（包下Class扫描，接口实现类查找，含父类方法获取）
@@ -102,14 +101,6 @@ String encryptPwd = SecretUtil.getEncryptPassword("密码", "盐值");
 String decryptPwd = SecretUtil.getDecryptPassword(encryptPwd, "盐值");
 ```
 
-### SnowflakeIdWorker — 雪花ID
-
-```java
-// 需要实例化使用，workerId和datacenterId范围0~31
-SnowflakeIdWorker idWorker = new SnowflakeIdWorker(0, 0);
-long id = idWorker.nextId();  // synchronized线程安全
-```
-
 ## 类间依赖关系
 
 ```
@@ -128,6 +119,6 @@ SystemBaseInfo ◄── ServerStateUtil（JVM指标数据结构）
 
 - **缓存模式**：BeanUtil、RegularTool、JsUtil均使用ConcurrentHashMap缓存反射/编译结果
 - **工具类规范**：StringFormat为final类+私有构造函数；ValidateCode私有构造函数
-- **线程安全**：SnowflakeIdWorker.nextId()使用synchronized；BeanUtil/JsUtil的缓存初始化使用synchronized
+- **线程安全**：BeanUtil/JsUtil的缓存初始化使用synchronized
 - **安全设计**：CompressUtil防ZIP Slip路径穿越；SecretUtil默认盐方法@Deprecated；FileUtil.writeFile()不允许覆盖
 - **异常处理**：统一使用RuntimeException包装受检异常

@@ -55,7 +55,7 @@ sh-framework/
 ├── sh-tool/                   # 工具类模块（无框架内部依赖，最底层）
 │   └── src/main/java/com/wkclz/tool/
 │       ├── tools/             # 加密工具（AES/DES/RSA/MD5/SHA/Base64/Regular）
-│       └── utils/             # 通用工具（String/Date/Json/Bean/File/Network/Snowflake/QrCode/JS 等）
+│       └── utils/             # 通用工具（String/Date/Json/Bean/File/Network/QrCode/JS 等）
 ├── sh-core/                   # 核心模块（实体、异常、枚举、用户上下文、注解）
 │   └── src/main/java/com/wkclz/core/
 │       ├── annotation/        # @Router
@@ -419,7 +419,6 @@ pagehelper:
 | `JsonUtil` | sh-tool | JSON 工具（基于 fastjson2） |
 | `MapUtil` | sh-tool | Map 工具（obj2Map） |
 | `FileUtil` | sh-tool | 文件 IO 工具 |
-| `SnowflakeIdWorker` | sh-tool | 雪花 ID 算法 |
 | `NetworkUtil` | sh-tool | 网络工具（获取服务器 IP 等） |
 | `SecretUtil` | sh-tool | 加密工具入口 |
 | `QrCodeUtil` | sh-tool | 二维码生成 |
@@ -442,7 +441,7 @@ pagehelper:
 | `RestHelper` | sh-web | REST 接口元数据扫描（提取参数信息、返回类型、泛型信息） |
 | `LocalThreadHelper` | sh-web | 线程上下文（ThreadLocal<ConcurrentHashMap>） |
 | `SpringContextHolder` | sh-spring | Spring 上下文全局持有器（静态获取 Bean） |
-| `SnowflakeHelper` | sh-spring | 雪花 ID 辅助类（workId = 网卡 hashCode % 31） |
+| `SnowflakeHelper` | sh-spring | 雪花 ID 辅助类（HuTool Snowflake，workerId 显式配置，未配置 fail-fast） |
 | `MailUtil` | sh-spring | 邮件发送（HTML / 内嵌图片 / 附件） |
 | `PageQuery` | sh-mybatis | 分页查询工具（支持 BaseEntity 和 Pageable 接口） |
 | `MqttProducer` | sh-mqtt | MQTT 消息发布（即时 / 延时 / 批量） |

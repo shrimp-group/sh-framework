@@ -47,16 +47,15 @@ MyBean bean = SpringContextHolder.getBean(MyBean.class);
 ## SnowflakeHelper — 雪花ID辅助类
 
 ```java
-// 生成唯一雪花ID（线程安全，synchronized）
+// 生成唯一雪花ID
 long id = SnowflakeHelper.getSnowflakeId();
 ```
 
 **ID生成策略**：
-- 内部封装 `SnowflakeIdWorker`（来自sh-tool）
-- Worker ID：本机所有网络接口toString()的hashCode % 31
-- Datacenter ID：当前环境`EnvType`的hashCode % 31（不同环境产生不同数据中心ID）
-- 懒初始化：首次调用时创建 `SnowflakeIdWorker` 实例
-- 线程安全：`getSnowflakeId()` 使用 `synchronized`
+- 底层基于 HuTool Snowflake（hutool-all）
+- Worker ID 显式配置：环境变量 `SH_SNOWFLAKE_WORKER_ID` 优先于配置项 `sh.snowflake.worker-id`，均未配置时 fail-fast 抛 `SystemException`，取值范围 0~31
+- Datacenter ID 显式配置：环境变量 `SH_SNOWFLAKE_DATACENTER_ID` 优先于配置项 `sh.snowflake.datacenter-id`，未配置默认 0
+- 时钟回拨：小于 2 秒沿用上次时间戳无缝容忍，大于等于 2 秒抛 `IllegalStateException`
 
 ## Sys — 系统启动初始化
 
@@ -153,7 +152,7 @@ FreeMarkerTemplateUtil.clearCache();
 ## 依赖链
 
 ```
-sh-tool (SnowflakeIdWorker, StringFormat)
+sh-tool (StringFormat)
   ↑
 sh-core (SystemException, EnvType, CommonException)
   ↑

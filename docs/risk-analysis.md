@@ -187,6 +187,8 @@
 
 **位置**：`sh-tool/src/main/java/com/wkclz/tool/utils/SnowflakeIdWorker.java`
 
+**状态**：已修复（2026-12-18）。SnowflakeIdWorker 已删除（全生态零调用），SnowflakeHelper 底层换 HuTool Snowflake：时钟回拨小于 2 秒沿用上次时间戳无缝容忍，大于等于 2 秒抛 IllegalStateException 显式失败。
+
 **问题**：`nextId()` 方法检测到时钟回拨时直接抛出 `RuntimeException`，没有等待或容忍机制。在 NTP 时间同步场景下，小幅时钟回拨（几毫秒）是常见现象。
 
 **后果**：NTP 同步导致 ID 生成服务短暂不可用，影响依赖 ID 生成的业务流程。
