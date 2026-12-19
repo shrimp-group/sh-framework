@@ -25,6 +25,11 @@ public class SensitiveConfigEnvironmentPostProcessor implements EnvironmentPostP
 
     private static final Logger log = LoggerFactory.getLogger(SensitiveConfigEnvironmentPostProcessor.class);
 
+    /**
+     * spring-test TestPropertySourceUtils 内联测试属性源名称（常量为 public，但 spring-test 仅测试范围可见，此处按字面量声明）
+     */
+    static final String TEST_INLINED_PROPERTY_SOURCE_NAME = "Inlined Test Properties";
+
     private final Supplier<String> passwordSupplier;
 
     /** 生产构造器：口令仅从环境变量 SH_CONFIG_DECRYPT_PASSWORD 读取，无任何配置文件入口 */
@@ -47,9 +52,15 @@ public class SensitiveConfigEnvironmentPostProcessor implements EnvironmentPostP
         MutablePropertySources sources = environment.getPropertySources();
         List<EnumerablePropertySource<?>> enumerableSources = new ArrayList<>();
         for (PropertySource<?> source : sources) {
-            if (source instanceof EnumerablePropertySource<?> && !(source instanceof EncryptablePropertySource)) {
-                enumerableSources.add((EnumerablePropertySource<?>) source);
+            if (!(source instanceof EnumerablePropertySource<?>) || source instanceof EncryptablePropertySource) {
+                continue;
             }
+            // Boot 4.2 SpringBootTestRandomPortContextCustomizer 对该源 checkcast MapPropertySource，
+            // 包装会导致 ClassCastException；内联测试属性无 ENC 解密需求，跳过
+            if (TEST_INLINED_PROPERTY_SOURCE_NAME.equals(source.getName())) {
+                continue;
+            }
+            enumerableSources.add((EnumerablePropertySource<?>) source);
         }
         for (EnumerablePropertySource<?> source : enumerableSources) {
             sources.replace(source.getName(), new EncryptablePropertySource<>(source, passwordSupplier));

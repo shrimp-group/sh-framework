@@ -25,7 +25,6 @@
         <module>sh-core</module>
         <module>sh-mybatis</module>
         <module>sh-spring</module>
-        <module>sh-dynamicdb</module>
         <module>sh-redis</module>
         <module>sh-web</module>
         <module>sh-xxljob</module>

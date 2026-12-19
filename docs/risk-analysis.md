@@ -1,7 +1,7 @@
 # sh-framework 深度风险评估报告
 
 > **评估日期**：2026-06-02
-> **评估范围**：sh-framework 全部 10 个模块（sh-tool / sh-core / sh-mybatis / sh-spring / sh-dynamicdb / sh-redis / sh-web / sh-mqtt / sh-xxljob / sh-demo）
+> **评估范围**：sh-framework 全部 9 个模块（sh-tool / sh-core / sh-mybatis / sh-spring / sh-redis / sh-web / sh-mqtt / sh-xxljob / sh-demo）
 > **评估方法**：基于源代码静态审计，结合架构设计模式与运行时行为推断
 
 ---
@@ -17,20 +17,6 @@
 **后果**：高并发插入/更新时，反射调用成为 CPU 热点，QPS 下降。
 
 **建议**：在 `DbEntityProperty` 中预编译 `MethodHandle` 或缓存 `Getter/Setter` 的 `Method` 对象，替代每次 `Field.get()` 调用。`BeanUtil.getJavaField()` 已缓存了 getter/setter Method，但 SQL Provider 未复用。
-
----
-
-### 1.2 [高] 动态数据源 DCL 同步锁阻塞
-
-**位置**：`sh-dynamicdb/src/main/java/com/wkclz/dynamicdb/DynamicDataSource.java` — `determineCurrentLookupKey()`
-
-**问题**：当数据源缓存过期时，`synchronized(this)` 会阻塞所有需要路由的数据库请求。`CompletableFuture.get()` 是阻塞调用，在异步线程创建数据源期间，当前线程被阻塞，同时锁被持有，其他线程也无法通过 DCL 检查。
-
-**后果**：多租户场景下，一个租户数据源过期重建时，所有租户的数据库请求被串行化，造成严重性能抖动。
-
-**建议**：
-- 使用 `ConcurrentHashMap.computeIfAbsent()` 替代 `synchronized + DCL`，锁粒度从全局降到 key 级别。
-- 将 `CompletableFuture.get()` 改为非阻塞模式，缓存未命中时先返回默认数据源，异步创建完成后下次请求自动路由。
 
 ---
 
@@ -84,7 +70,6 @@
 | 位置 | ThreadLocal | 清理时机 |
 |------|------------|---------|
 | `UserContext` | `USER_CONTEXT` | 依赖调用方手动 `clear()` |
-| `DynamicDataSourceHolder` | `DATA_SOURCE_HOLDER` | AOP 在 Mapper 方法后清理 |
 | `LocalThreadHelper` | `contextHolder` | 依赖 Filter 清理 |
 
 **问题**：
@@ -98,21 +83,6 @@
 - 所有 ThreadLocal 统一在 Filter/Interceptor 的 `finally` 块中清理，不依赖业务代码。
 - 使用 `InheritableThreadLocal` 的替代方案（如 `TransmittableThreadLocal`）处理线程池传递场景。
 - 为 `UserContext` 增加 Servlet Filter 自动清理。
-
----
-
-### 2.2 [高] DynamicDataSource 连接池未关闭导致资源泄漏
-
-**位置**：`sh-dynamicdb/src/main/java/com/wkclz/dynamicdb/DynamicDataSource.java`
-
-**问题**：`destroyDataSource(key)` 方法需要手动调用，但框架没有提供数据源销毁的触发机制。当租户退租或数据源配置变更时，旧的 `DruidDataSource` 连接池不会被自动关闭。`hasCreateDataSource` Map 持有所有已创建数据源的引用，也不会清理。
-
-**后果**：长时间运行后，废弃数据源的连接池持续占用数据库连接和内存，最终导致连接数耗尽或 OOM。
-
-**建议**：
-- 在 `DynamicDataSource` 中增加定时清理任务，扫描 `hasCreateDataSource` 中过期的数据源并关闭。
-- 实现 `DisposableBean`，在应用关闭时关闭所有数据源。
-- 增加 JMX 暴露，监控活跃数据源数量。
 
 ---
 
@@ -156,18 +126,6 @@
 ---
 
 ## 三、线程与并发风险
-
-### 3.1 [高] DynamicDataSource 异步创建的死循环边界
-
-**位置**：`sh-dynamicdb/src/main/java/com/wkclz/dynamicdb/DynamicDataSource.java`
-
-**问题**：`CompletableFuture.supplyAsync()` 使用 `ForkJoinPool.commonPool()` 默认线程池。如果 commonPool 线程耗尽（如被其他 CompletableFuture 任务占满），异步创建任务排队等待，而主线程在 `future.get()` 阻塞等待，形成线程饥饿死锁。
-
-**后果**：极端情况下，所有 commonPool 线程被阻塞，动态数据源创建请求无法完成，所有数据库操作超时。
-
-**建议**：使用独立的 `ExecutorService`（而非 commonPool）执行数据源创建任务，隔离资源。
-
----
 
 ### 3.2 [高] RedisLock 锁过期与业务执行时间不匹配
 
@@ -334,16 +292,6 @@ sql.append(" AND update_by = '").append(escapeSql(userCode)).append("'");
 - 日志输出格式增加 TraceId 字段。
 - 集成 Micrometer 暴露 JVM/业务指标。
 
-#### 5.1.2 [中] 动态数据源缺乏监控指标
-
-**位置**：`sh-dynamicdb` 模块
-
-**问题**：动态创建的数据源没有暴露连接池指标（活跃连接数、等待线程数、连接泄漏检测等），运维人员无法感知数据源健康状态。
-
-**后果**：数据源连接池耗尽时无告警，业务请求超时后才发现问题。
-
-**建议**：为每个动态数据源注册 Druid 的 JMX 指标，或集成 Micrometer 暴露 Prometheus 指标。
-
 #### 5.1.3 [中] Redis 消息队列消费失败无重试机制
 
 **位置**：`sh-redis/src/main/java/com/wkclz/redis/queue/RedisMessageQueueManager.java`
@@ -467,7 +415,7 @@ sql.append(" AND update_by = '").append(escapeSql(userCode)).append("'");
 - AI Agent 基于故事开发后无法自动验证验收标准。
 
 **建议**：
-- 优先为高风险模块编写单元测试：`BaseMapperProvider`（SQL 生成正确性）、`RedisLock`（并发安全性）、`TimestampSequenceGenerator`（唯一性）、`DynamicDataSource`（路由正确性）。
+- 优先为高风险模块编写单元测试：`BaseMapperProvider`（SQL 生成正确性）、`RedisLock`（并发安全性）、`TimestampSequenceGenerator`（唯一性）。
 - 使用 Testcontainers 进行集成测试（Redis/MySQL/MQTT）。
 - 在 CI 流水线中强制测试覆盖率阈值。
 
@@ -508,10 +456,7 @@ sql.append(" AND update_by = '").append(escapeSql(userCode)).append("'");
 | 编号 | 风险等级 | 类别 | 摘要 | 模块 |
 |------|---------|------|------|------|
 | 1.1 | 🔴 高 | 性能 | SQL Provider 反射开销 | sh-mybatis |
-| 1.2 | 🔴 高 | 性能 | 动态数据源 DCL 同步锁阻塞 | sh-dynamicdb |
-| 2.1 | 🔴 高 | 内存 | ThreadLocal 泄漏风险 | sh-core/sh-dynamicdb/sh-web |
-| 2.2 | 🔴 高 | 内存 | 动态数据源连接池未关闭 | sh-dynamicdb |
-| 3.1 | 🔴 高 | 并发 | 异步创建线程饥饿死锁 | sh-dynamicdb |
+| 2.1 | 🔴 高 | 内存 | ThreadLocal 泄漏风险 | sh-core/sh-web |
 | 3.2 | 🔴 高 | 并发 | 分布式锁过期与业务执行不匹配 | sh-redis |
 | 4.1 | 🔴 高 | 安全 | SQL 注入：updateBy 字符串拼接 | sh-mybatis |
 | 4.2 | 🔴 高 | 安全 | fastjson2 AutoType 反序列化漏洞 | sh-redis |
@@ -525,13 +470,12 @@ sql.append(" AND update_by = '").append(escapeSql(userCode)).append("'");
 | 1.5 | 🟡 中 | 性能 | 双分页策略并存 | sh-mybatis |
 | 2.3 | 🟡 中 | 内存 | 消息队列线程池拒绝策略 | sh-redis |
 | 2.4 | 🟡 中 | 内存 | MqttHandlerFactory 静态 Map | sh-mqtt |
-| 3.3 | 🟡 中 | 并发 | 雪花 ID 时钟回拨粗暴处理 | sh-tool |
+| 3.3 | ✅ 已修复 | 并发 | 雪花 ID 时钟回拨粗暴处理（已换 HuTool Snowflake 容忍） | sh-tool |
 | 3.4 | 🟡 中 | 并发 | FreeMarker Configuration 非线程安全 | sh-spring |
 | 4.4 | 🟡 中 | 安全 | RemoveReq 注解语义冲突 | sh-web |
 | 4.5 | 🟡 中 | 安全 | 日志脱敏未保留部分信息 | sh-core |
 | 4.6 | 🟡 中 | 安全 | MailUtil toString 脱敏不彻底 | sh-spring |
 | 4.7 | 🟡 中 | 安全 | AES/DES 使用 ECB 模式 | sh-tool |
-| 5.1.2 | 🟡 中 | 可观测性 | 动态数据源缺乏监控指标 | sh-dynamicdb |
 | 5.1.3 | 🟡 中 | 可观测性 | 消息队列消费失败无重试 | sh-redis |
 | 5.2.2 | 🟡 中 | 容错 | MQTT 重连无指数退避 | sh-mqtt |
 | 5.2.3 | 🟡 中 | 容错 | Redis 单点故障风险 | sh-redis |
@@ -555,4 +499,3 @@ sql.append(" AND update_by = '").append(escapeSql(userCode)).append("'");
 | P0 | 4.2 | 禁用 fastjson2 AutoType 或配置白名单 | 消除远程代码执行风险 |
 | P0 | 2.1 | 统一 ThreadLocal 清理机制，增加 Filter 自动清理 | 消除内存泄漏与数据错乱 |
 | P0 | 5.5.1 | 为核心模块编写单元测试 | 保障代码质量与重构安全 |
-| P1 | 1.2 | 动态数据源改用 `computeIfAbsent` 替代全局锁 | 消除多租户性能瓶颈 |

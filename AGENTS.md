@@ -2,7 +2,7 @@
 
 ## 项目概览
 
-sh-framework 是一个基于 Spring Boot 4.0 的 Java 后端基础框架，使用 Java 25 编译。项目采用 Maven 多模块结构，提供通用的基础设施能力，包括 ORM、缓存、MQ、动态数据源、定时任务等。
+sh-framework 是一个基于 Spring Boot 4.0 的 Java 后端基础框架，使用 Java 25 编译。项目采用 Maven 多模块结构，提供通用的基础设施能力，包括 ORM、缓存、MQ、定时任务等。
 
 框架的核心目标是：**为业务系统提供开箱即用的基础设施层**，让业务开发者只需关注业务逻辑本身。通过 BaseEntity + BaseMapper + BaseService 的泛型体系，实现单表 CRUD 零代码；通过 MyBatis 拦截器链自动填充审计字段；通过统一响应 R + 全局异常处理 ErrorHandler 规范 API 输出；通过 SPI 机制（UserNameProvider）实现框架与业务系统的松耦合。
 在 sh-core 提供会话信息契约（IdentityContext），底层模块通过它获取用户信息，鉴权模块通过它写入用户会话信息；上下文经 Micrometer context-propagation 在 @Async/线程池中自动传递。
@@ -47,7 +47,7 @@ sh-framework/
 ├── pom.xml                    # 根 POM，聚合所有模块
 ├── AGENTS.md                  # AI 代理协作指南
 ├── docs/
-│   └── stories/               # 用户故事文档（30 个，按模块分组）
+│   └── stories/               # 用户故事文档（29 个，按模块分组）
 ├── sh-parent/                 # 父 POM，继承 spring-boot-starter-parent，统一依赖管理
 │   └── pom.xml                # import sh-bom，管理内部模块版本，定义构建插件
 ├── sh-bom/                    # BOM（物料清单），管理所有三方依赖版本
@@ -81,16 +81,6 @@ sh-framework/
 │       ├── helper/            # SnowflakeHelper
 │       ├── utils/             # MailUtil, FreeMarkerTemplateUtil
 │       └── ShSpringAutoConfig
-├── sh-dynamicdb/              # 动态数据源模块（运行时切换、DCL、异步创建）
-│   └── src/main/java/com/wkclz/dynamicdb/
-│       ├── aop/               # DynamicDataSourceAop（Mapper 方法后清理 ThreadLocal）
-│       ├── bean/              # DefaultDataSourceConfig
-│       ├── config/            # DynamicDataSourceConfig
-│       ├── AbstractShrimpRoutingDataSource  # 扩展 AbstractRoutingDataSource
-│       ├── DynamicDataSource              # 核心数据源（DCL + 异步创建 + 定时清理）
-│       ├── DynamicDataSourceHolder         # ThreadLocal key
-│       ├── DynamicDataSourceFactory        # 数据源工厂接口
-│       └── ShDynamicdbAutoConfig
 ├── sh-redis/                  # Redis 模块（缓存、分布式锁、ID 生成、消息队列）
 │   └── src/main/java/com/wkclz/redis/
 │       ├── config/            # RedisConfig, RedisTemplateConfig, RedisKeepAliveConfig
@@ -156,9 +146,6 @@ sh-parent (import sh-bom)
   │    └─ [spring-boot-starter, spring-boot-starter-freemarker,
   │       spring-boot-starter-mail, jakarta.mail]
   │
-  ├─ sh-dynamicdb ──> sh-mybatis + sh-spring
-  │    └─ [spring-boot-starter-aop, lombok]
-  │
   ├─ sh-redis ──> sh-core
   │    └─ [spring-boot-starter-data-redis]
   │
@@ -181,7 +168,7 @@ sh-parent (import sh-bom)
 - 第 0 层：sh-tool（无内部依赖）
 - 第 1 层：sh-core（依赖 sh-tool）
 - 第 2 层：sh-mybatis, sh-spring（依赖 sh-core）
-- 第 3 层：sh-dynamicdb（依赖 sh-mybatis + sh-spring）, sh-redis（依赖 sh-core）, sh-web / sh-xxljob / sh-mqtt（依赖 sh-spring）
+- 第 3 层：sh-redis（依赖 sh-core）, sh-web / sh-xxljob / sh-mqtt（依赖 sh-spring）
 - 第 4 层：sh-demo（依赖 sh-mybatis + sh-web）
 
 ## 核心逻辑与工作流
@@ -228,10 +215,10 @@ Database
 |------|----------|
 | 模板方法 | BaseService 定义 CRUD 骨架，子类继承即获得完整能力 |
 | 策略模式 | SQL Provider 体系，每种操作一个 Provider 类，通过 `@XxxProvider` 注解引用 |
-| 工厂模式 | MqttHandlerFactory 注册/查找处理器，DynamicDataSourceFactory 创建数据源 |
+| 工厂模式 | MqttHandlerFactory 注册/查找处理器 |
 | 观察者模式 | MQTT 的 `@MqttController` + `@MqttTopicMapping` 注解驱动订阅/分发 |
 | SPI 机制 | UserNameProvider 接口，业务系统实现，框架自动发现 |
-| 代理模式 | MyBatis 拦截器链（Update/Query/BoundSql），AOP 切面（DynamicDataSourceAop） |
+| 代理模式 | MyBatis 拦截器链（Update/Query/BoundSql） |
 | Builder/工厂方法 | `R.ok()` / `R.error()` / `R.warn()`，`PageData.of()` / `fromEntity()` / `empty()` |
 
 ### 自动配置
@@ -244,7 +231,6 @@ Database
 | sh-spring | `com.wkclz.spring.ShSpringAutoConfig` | 标准命名 |
 | sh-redis | `com.wkclz.redis.ShRedisAutoConfig` | 标准命名 |
 | sh-web | `com.wkclz.web.ShWebAutoConfig` | 标准命名 |
-| sh-dynamicdb | `com.wkclz.dynamicdb.ShDynamicdbAutoConfig` | 标准命名 |
 | sh-xxljob | `com.wkclz.xxljob.XxlJobAutoConfigure` | 命名不一致 |
 | sh-mqtt | `com.wkclz.mqtt.MqttAutoConfigure` | 命名不一致 |
 
@@ -403,7 +389,6 @@ pagehelper:
 
 - DCL 双重检查（volatile + synchronized）用于懒加载单例
 - ConcurrentHashMap 用于缓存（如 ENTITY_CACHE、FIELD_CACHE）
-- CompletableFuture 用于异步创建（如动态数据源）
 - RedisLock 基于 Redisson RLock：可重入、watchdog 自动续期（TTL = sh.redis.lock.watchdog-timeout，默认 30s）、pub/sub 唤醒限时等待
 - 排序白名单校验防止 SQL 注入
 - 敏感配置 ENC(...) 由 SensitiveConfigEnvironmentPostProcessor 在 Environment 层全属性透明解密，口令仅经环境变量 SH_CONFIG_DECRYPT_PASSWORD 注入（AES-GCM 认证加密，PBKDF2WithHmacSHA512 派生），缺失 fail-fast
@@ -458,8 +443,6 @@ pagehelper:
 | `sh.mqtt.*` | sh-mqtt | MQTT 配置（实际前缀为 `shrimp.cloud.mqtt.*`） |
 | `sh.redis.*` | sh-redis | Redis 配置 |
 | `sh.xxl-job.*` | sh-xxljob | XXL-Job 配置 |
-| `sh.dynamicdb.cache-second` | sh-dynamicdb | 数据源缓存时间（秒，默认 60） |
-| `sh.dynamicdb.cleanup-interval-second` | sh-dynamicdb | 清理间隔（秒，默认 120） |
 | `SH_CONFIG_DECRYPT_PASSWORD`（环境变量） | sh-spring | 敏感配置解密口令（唯一来源，无配置文件入口） |
 | `alarm.email.*` | sh-spring | 告警邮件配置 |
 | `spring.application.name` | sh-spring | 应用名（XXL-Job appName 默认取此值） |
@@ -489,7 +472,6 @@ pagehelper:
 - **逻辑删除**：`deleted` 字段由 `buildWhereClause()` 自动追加 `deleted = 0`，不要在业务 SQL 中手动添加此条件。
 - **乐观锁强校验**：按 id 更新（`updateById` / `updateByIdSelective`）时实体 version 必填，为 null 时抛 `ValidationException`，调用方必须携带查询所得的 version 值。
 - **UserNameBodyAdvice**：响应体自动填充 createByName / updateByName，通过 SPI 接口 `UserNameProvider` 实现，不要在 Service 层手动查询用户名。
-- **DynamicDataSourceAop**：Mapper 方法执行后自动清理 ThreadLocal，不要手动调用 `DynamicDataSourceHolder.clear()`。
 
 ### 推荐的测试策略
 
@@ -509,7 +491,7 @@ pagehelper:
 
 ## 用户故事索引
 
-所有用户故事文档位于 `/docs/stories/` 目录下，按模块分组。每个故事包含用户故事描述、验收标准（含异常场景）和涉及代码上下文。共 31 个用户故事。
+所有用户故事文档位于 `/docs/stories/` 目录下，按模块分组。每个故事包含用户故事描述、验收标准（含异常场景）和涉及代码上下文。共 29 个用户故事。
 
 ### sh-core（6 个故事）
 
@@ -549,13 +531,6 @@ pagehelper:
 | US-017 | [US-017-Redis分布式锁.md](docs/stories/US-017-Redis分布式锁.md) | Redis 分布式锁 | 高 |
 | US-018 | [US-018-Redis-ID生成器.md](docs/stories/US-018-Redis-ID生成器.md) | Redis ID 生成器 | 中 |
 | US-019 | [US-019-Redis消息队列.md](docs/stories/US-019-Redis消息队列.md) | Redis 消息队列 | 中 |
-
-### sh-dynamicdb（2 个故事）
-
-| 故事ID | 文档 | 标题 | 优先级 |
-|--------|------|------|--------|
-| US-020 | [US-020-动态数据源运行时切换.md](docs/stories/US-020-动态数据源运行时切换.md) | 动态数据源运行时切换 | 高 |
-| US-021 | [US-021-动态数据源DCL与异步创建.md](docs/stories/US-021-动态数据源DCL与异步创建.md) | 动态数据源 DCL 与异步创建 | 中 |
 
 ### sh-spring（2 个故事）
 
