@@ -53,12 +53,6 @@ public class UpdateByIdMapperProvider extends BaseMapperProvider {
         // 添加version自增
         updateSet.append(", ").append(version).append(" = ").append(version).append(" + 1");
 
-        // 处理updateBy字段
-        JavaField updateByField = property.getUpdateByField();
-        if (getFieldValue(updateByField, entity) != null) {
-            updateSet.append(", ").append(updateByField.getColumnName()).append(" = #{").append(updateByField.getFieldName()).append("}");
-        }
-
         StringBuilder sql = new StringBuilder();
         sql.append("UPDATE ").append(tableName).append(" SET ").append(updateSet).append(" WHERE ").append(primaryKey).append(" = #{").append(primaryKey).append("} AND ").append(deleted).append(" = 0");
         sql.append(" AND ").append(version).append(" = #{version}");

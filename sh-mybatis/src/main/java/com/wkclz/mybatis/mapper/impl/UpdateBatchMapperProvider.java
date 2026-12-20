@@ -52,11 +52,6 @@ public class UpdateBatchMapperProvider extends BaseMapperProvider {
             updateSet.append("}");
         }
 
-        // 处理updateBy字段
-        JavaField updateByField = property.getUpdateByField();
-        if (getFieldValue(updateByField, entity) != null) {
-            updateSet.append(", ").append(updateByField.getColumnName()).append(" = #{").append(updateByField.getFieldName()).append("}");
-        }
         // 添加version自增
         updateSet.append(", ").append(version).append(" = ").append(version).append(" + 1");
         

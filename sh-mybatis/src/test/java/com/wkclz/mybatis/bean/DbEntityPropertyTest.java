@@ -23,13 +23,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class DbEntityPropertyTest {
 
     @Test
-    @DisplayName("多级继承实体：映射类为最子类，字段包含子类与中间类字段")
+    @DisplayName("多级继承实体：映射类识别为数据库对应实体类，字段包含最子类与中间类字段")
     void testMultiLevelInheritanceUsesDeepestClass() {
         DbEntityProperty property = DbEntityProperty.createInstance(ChildEntity.class);
 
-        assertEquals("child_entity", property.getTableName(), "表名应取最子类");
+        assertEquals("middle_entity", property.getTableName(), "表名应取数据库对应实体类（直接继承 BaseEntity 的类）");
         List<String> fieldNames = property.getFields().stream().map(JavaField::getFieldName).toList();
-        assertTrue(fieldNames.contains("childField"), "应包含子类字段 childField: " + fieldNames);
+        assertTrue(fieldNames.contains("childField"), "应包含最子类字段 childField: " + fieldNames);
         assertTrue(fieldNames.contains("middleField"), "应包含中间类字段 middleField: " + fieldNames);
         assertTrue(fieldNames.contains("ids"), "应包含 ids 字段: " + fieldNames);
     }

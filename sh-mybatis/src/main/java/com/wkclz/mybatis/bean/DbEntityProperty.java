@@ -52,13 +52,15 @@ public class DbEntityProperty implements Serializable {
 
 
     public static DbEntityProperty createInstance(Class<?> entityClass) {
-        entityClass = getDbMappingClass(entityClass);
+        // 数据库对应实体类：表名与映射以此为识别结果
+        Class<?> mappingClass = getDbMappingClass(entityClass);
 
         DbEntityProperty property = new DbEntityProperty();
-        property.setEntityClass(entityClass);
-        property.setEntityName(entityClass.getSimpleName());
+        property.setEntityClass(mappingClass);
+        property.setEntityName(mappingClass.getSimpleName());
         property.setEntityNameLowerCase(StringUtil.firstChatToLowerCase(property.getEntityName()));
         property.setTableName(StringUtil.camelToUnderline(property.getEntityName()));
+        // 字段收集从传入的最终实体类开始，保证多级继承时最子类自身字段不丢失
         property.setFields(getProperty(entityClass));
 
         // 构建 fieldMap，支持 O(1) 按字段名查找
@@ -117,7 +119,9 @@ public class DbEntityProperty implements Serializable {
         if (clazz == null) {
             throw SystemException.of("无法进行数据库操作，实体类未找到!");
         }
+        // 向上识别直接继承 BaseEntity 的类作为数据库对应实体类
         Class<?> pclazz = null;
+        Class<?> originClass = clazz;
         while (!clazz.equals(Object.class)) {
             Class<?> superClass = clazz.getSuperclass();
             if (superClass != null && superClass.equals(BaseEntity.class)) {
@@ -127,7 +131,11 @@ public class DbEntityProperty implements Serializable {
             }
             clazz = superClass;
         }
-        return pclazz == null ? clazz : pclazz;
+        if (pclazz == null) {
+            // 无法识别数据库对应实体类（未继承 BaseEntity），fail-fast
+            throw SystemException.of("实体类未继承 BaseEntity，无法识别数据库映射类: {}", originClass.getName());
+        }
+        return pclazz;
     }
 
     private static List<JavaField> getProperty(Class<?> entityClass) {

@@ -60,12 +60,6 @@ public class UpdateByIdSelectiveMapperProvider extends BaseMapperProvider {
         // 添加version自增
         updateSet.append(", ").append(version).append(" = ").append(version).append(" + 1");
 
-        // 处理updateBy字段
-        JavaField updateByField = property.getUpdateByField();
-        if (getFieldValue(updateByField, entity) != null) {
-            updateSet.append(", ").append(updateByField.getColumnName()).append(" = #{").append(updateByField.getFieldName()).append("}");
-        }
-
         String sql = "UPDATE " + tableName + " SET " + updateSet + " WHERE " + primaryKey + " = #{" + primaryKey + "}" + " AND " + deleted + " = 0" + " AND " + version + " = #{version}";
         
         log.debug("UpdateByIdSelective SQL: {}", sql);
