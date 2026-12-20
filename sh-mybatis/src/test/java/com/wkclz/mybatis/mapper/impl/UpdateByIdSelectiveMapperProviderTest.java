@@ -77,4 +77,30 @@ class UpdateByIdSelectiveMapperProviderTest {
         assertTrue(sql.endsWith("AND version = #{version}"), "SQL 应以乐观锁条件结尾");
     }
 
+    @Test
+    @DisplayName("updateBy 非空时 SET 中 update_by 至多出现一次")
+    void testUpdateByNotDuplicated() throws IllegalAccessException {
+        TestEntity entity = new TestEntity();
+        entity.setId(1L);
+        entity.setVersion(1);
+        entity.setName("shrimp");
+        entity.setUpdateBy("admin");
+
+        String sql = new UpdateByIdSelectiveMapperProvider().updateByIdSelective(entity);
+
+        int count = countOccurrences(sql, "update_by");
+        assertTrue(count <= 1, "update_by 在 SET 中应至多出现一次，实际出现 " + count + " 次: " + sql);
+        assertTrue(sql.contains("update_by = #{updateBy}"), "updateBy 非空时应出现在 SET 中");
+    }
+
+    private static int countOccurrences(String text, String target) {
+        int count = 0;
+        int index = 0;
+        while ((index = text.indexOf(target, index)) != -1) {
+            count++;
+            index += target.length();
+        }
+        return count;
+    }
+
 }

@@ -24,6 +24,7 @@ public interface BaseMapper<T extends BaseEntity> {
      * 批量插入数据，注意控制批量大小，避免单次插入过多数据
      */
     @InsertProvider(type = InsertBatchMapperProvider.class, method = "insertBatch")
+    @Options(useGeneratedKeys = true, keyProperty = "id", keyColumn = "id")
     int insertBatch(@Param("entities") List<T> entities);
 
 

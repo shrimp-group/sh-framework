@@ -52,22 +52,22 @@ public class MyBatisQueryInterceptor implements Interceptor {
         
         // 处理ParamMap类型参数
         if (parameter instanceof MapperMethod.ParamMap paramMap) {
+            // 遍历全部条目，对已存在 key 的 put 不改变 map 结构，不会触发 ConcurrentModificationException
             for (Object key : paramMap.keySet()) {
                 Object value = paramMap.get(key);
                 if (value instanceof String valueString) {
                     if (valueString.isEmpty()) {
                         paramMap.put(key, null);
                     }
-                    return;
+                    continue;
                 }
                 processParameter(value);
             }
             return;
         }
-        
+
         // 处理Collection类型参数
         if (parameter instanceof Collection<?> collection) {
-            List<Object> processedList = new ArrayList<>();
             for (Object item : collection) {
                 processParameter(item);
             }

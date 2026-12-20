@@ -71,8 +71,8 @@ sh-framework/
 │       ├── bean/              # DbEntityProperty, ColumnInfo, TableInfo 等元数据
 │       ├── helper/            # PageQuery
 │       ├── interceptor/       # MyBatisUpdateInterceptor, MyBatisQueryInterceptor, MyBatisBoundSqlInterceptor
-│       ├── mapper/            # BaseMapper（14 个通用方法）
-│       ├── mapper/impl/       # SQL Provider 体系（16 个 Provider 类）
+│       ├── mapper/            # BaseMapper（16 个通用方法）
+│       ├── mapper/impl/       # SQL Provider 体系（17 个 Provider 类）
 │       ├── service/           # BaseService, TableInfoService
 │       └── ShMyBatisAutoConfig
 ├── sh-spring/                 # Spring 扩展模块（上下文、配置、雪花ID、邮件）
@@ -284,7 +284,7 @@ Database
 
 ### 数据库操作
 
-- `BaseMapper<T extends BaseEntity>`：通用 Mapper 接口，14 个方法，全部使用 `@XxxProvider` 注解动态生成 SQL
+- `BaseMapper<T extends BaseEntity>`：通用 Mapper 接口，16 个方法，全部使用 `@XxxProvider` 注解动态生成 SQL
 - `BaseService<T, M>`：通用 Service 抽象类，`@Service` + `@Transactional`，BATCH_SIZE=1000
 - MyBatis 拦截器链：
   - `MyBatisUpdateInterceptor`：自动填充 createBy / updateBy，清空 createTime / updateTime 让数据库自动填充
@@ -466,7 +466,7 @@ pagehelper:
 
 ### 避免破坏的现有模式
 
-- **BaseMapper 的 14 个方法**：所有 SQL 由 Provider 动态生成，不要在 BaseMapper 中添加 XML 映射。
+- **BaseMapper 的 16 个方法**：所有 SQL 由 Provider 动态生成，不要在 BaseMapper 中添加 XML 映射。
 - **拦截器自动填充**：createBy / updateBy 由 `MyBatisUpdateInterceptor` 从 `IdentityContext` 自动设置（异步线程中由 context-propagation 自动恢复），不要在业务代码中手动赋值。
 - **PageHelper 分页**：`BaseService.selectPage()` 内部使用 `selectCountByEntity` + `selectByEntityWithLimit` 实现分页，不要在 Service 层再调用 PageHelper.startPage()。
 - **逻辑删除**：`deleted` 字段由 `buildWhereClause()` 自动追加 `deleted = 0`，不要在业务 SQL 中手动添加此条件。

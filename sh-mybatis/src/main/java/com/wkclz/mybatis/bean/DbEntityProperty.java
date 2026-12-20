@@ -52,9 +52,6 @@ public class DbEntityProperty implements Serializable {
 
 
     public static DbEntityProperty createInstance(Class<?> entityClass) {
-        if (entityClass == null) {
-            return null;
-        }
         entityClass = getDbMappingClass(entityClass);
 
         DbEntityProperty property = new DbEntityProperty();
