@@ -92,7 +92,8 @@ sh-framework/
 │   └── src/main/java/com/wkclz/web/
 │       ├── annotation/        # @AtLeastOneNotNull + Validator
 │       ├── bean/              # IdReq, RemoveReq, UpdateReq, PageReq, EntityResp, RestInfo
-│       ├── config/            # ContextPropagationConfig（异步上下文装饰器）、ShWebMvcConfigurer
+│       ├── config/            # ContextPropagationConfig（异步上下文装饰器）、ShWebMvcConfigurer、ProbePathConfig + ProbePathFilterConfig（探测路径快速短路）
+│       ├── filter/            # ProbePathFilter（扫描器可疑后缀路径直接 404，不进业务过滤链）
 │       ├── helper/            # IpHelper, RequestHelper, ResponseHelper, RestHelper, LocalThreadHelper
 │       ├── interceptor/       # ThreadLocalCleanupInterceptor（请求完成后清理 LocalThreadHelper）
 │       ├── rest/              # ErrorHandler, UserNameBodyAdvice
@@ -440,6 +441,7 @@ pagehelper:
 | 前缀 | 模块 | 说明 |
 |------|------|------|
 | `sh.swagger.*` | sh-web | Swagger API 文档配置 |
+| `sh.web.probe-filter.*` | sh-web | 探测路径快速短路（enabled、block-root 仅含 / 的根路径全拦、block-dotted 带点路径默认全拦、prefixes 前缀黑名单、allow-suffixes/allow-prefixes 白名单放行） |
 | `sh.mqtt.*` | sh-mqtt | MQTT 配置（实际前缀为 `shrimp.cloud.mqtt.*`） |
 | `sh.redis.*` | sh-redis | Redis 配置 |
 | `sh.xxl-job.*` | sh-xxljob | XXL-Job 配置 |
