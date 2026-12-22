@@ -167,6 +167,13 @@ public class ErrorHandler {
     public R errorHandler(Exception e, HttpServletRequest request, HttpServletResponse response) {
         HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
 
+        // 客户端断开连接导致响应已关闭（含 JSON 写出失败被包装的场景），
+        // 不按系统错误处理、不触发告警，并返回 null 避免再次向已关闭的响应写响应体
+        if (isClientDisconnectException(e)) {
+            logger.warn("client disconnect: {} {}, {}", request.getMethod(), request.getRequestURI(), e.getMessage());
+            return null;
+        }
+
         CommonException commonException = getCommonException(e);
         if (commonException != null) {
             printErrorLog(request, response, status, e);
@@ -212,21 +219,27 @@ public class ErrorHandler {
 
     /**
      * 是否客户端断开连接导致的预期异常（SSE 流中断、文件下载中断等）。
+     * 沿 cause 链逐层判断，覆盖 JSON 写出失败等被包装的场景（如 HttpMessageNotWritableException）。
      * 用类名/消息判断，避免硬依赖具体 Servlet 容器类（如 Tomcat 的 ClientAbortException）。
      */
     private static boolean isClientDisconnectException(Throwable e) {
         if (e == null) {
             return false;
         }
-        if (e instanceof AsyncRequestNotUsableException) {
-            return true;
+        for (Throwable t : ExceptionUtils.getThrowableList(e)) {
+            if (t instanceof AsyncRequestNotUsableException) {
+                return true;
+            }
+            String className = t.getClass().getName();
+            if (className.contains("ClientAbortException")) {
+                return true;
+            }
+            String message = String.valueOf(t.getMessage());
+            if (message.contains("Broken pipe") || message.contains("Connection reset by peer")) {
+                return true;
+            }
         }
-        String className = e.getClass().getName();
-        if (className.contains("ClientAbortException")) {
-            return true;
-        }
-        String message = String.valueOf(e.getMessage());
-        return message.contains("Broken pipe") || message.contains("Connection reset by peer");
+        return false;
     }
 
     private static void printErrorLog(
