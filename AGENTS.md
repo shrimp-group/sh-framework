@@ -383,7 +383,7 @@ pagehelper:
 - 业务异常继承 `CommonException`
 - 不要吞没异常（空的 catch 块）
 - 使用静态工厂方法创建异常：`SystemException.of("message: {}", arg)`，基于 `StringFormat.of()` 模板
-- ErrorHandler 全局处理 8 种异常类型，UserException 只记 biz error 日志不发邮件，其他异常触发邮件告警
+- ErrorHandler 全局处理 9 种异常类型（含兜底 Exception），客户端断开连接（AsyncRequestNotUsableException / ClientAbortException / Broken pipe 等及被包装形态）沿 cause 链识别后仅记 warn 不发邮件、不回写响应体；UserException 只记 biz error 日志不发邮件，其他异常触发邮件告警
 
 ### 并发与安全
 
