@@ -384,7 +384,7 @@ pagehelper:
 - 业务异常继承 `CommonException`
 - 不要吞没异常（空的 catch 块）
 - 使用静态工厂方法创建异常：`SystemException.of("message: {}", arg)`，基于 `StringFormat.of()` 模板
-- ErrorHandler 全局处理 9 种异常类型（含兜底 Exception），客户端断开连接（AsyncRequestNotUsableException / ClientAbortException / Broken pipe 等及被包装形态）沿 cause 链识别后仅记 warn 不发邮件、不回写响应体；UserException 只记 biz error 日志不发邮件，其他异常触发邮件告警
+- ErrorHandler 全局处理特定异常类型（含兜底 Exception），客户端断开连接（AsyncRequestNotUsableException / ClientAbortException / Broken pipe 等及被包装形态）沿 cause 链识别后仅记 warn 不发邮件、不回写响应体；UserException 只记 biz error 日志不发邮件，其他异常触发邮件告警——告警经虚拟线程异步发送（不阻塞请求线程），并经 AlarmEmailSuppressor 按"应用名+异常类名"指纹在窗口（alarm.email.suppress-window-seconds，默认 600s）内抑制重复告警，窗口过期后的下一封邮件携带"窗口期内共 N 次"；数据库类异常（MySQL 驱动 / java.sql / spring-jdbc / spring-dao）经类名匹配识别，不硬引用 optional 依赖类，响应统一 "Internal Server Error" 防 SQL 泄露
 
 ### 并发与安全
 
@@ -486,7 +486,7 @@ pagehelper:
 ### 已知问题
 
 - sh-mybatis 包含修改版 `PageInterceptor`（在 `com.github.pagehelper` 包下），覆盖了原始 PageHelper 的拦截器。
-- sh-web 的 mysql-connector-j 和 spring-jdbc 标记为 `<optional>true</optional>`，仅用于 ErrorHandler 获取数据库异常信息。
+- sh-web 的 mysql-connector-j 和 spring-jdbc 标记为 `<optional>true</optional>`；ErrorHandler 已改为类名匹配识别数据库异常（2026-12-23 起），不再硬引用 MySQL 驱动与 spring-jdbc 异常类，换库无 NoClassDefFoundError 风险。
 - sh-mybatis 的 `DeleteByIdMapperProvider` 和 `DeleteByIdsMapperProvider` 中 `#{updateBy}` 必须显式声明 `javaType=String`（即 `#{updateBy, javaType=String}`），否则 MyBatis 会从方法参数类型 `Long` 错误推断 javaType，导致 `MyBatisBoundSqlInterceptor` 注入 String 值时抛出 ClassCastException。
 - 敏感配置 ENC() 透明解密仅覆盖 EnvironmentPostProcessor 执行时已存在的 EnumerablePropertySource：EPP 之后动态新增的 PropertySource 与非 EnumerablePropertySource 来源的 ENC() 值不参与透明解密。
 - Boot 4.2 中 EnvironmentPostProcessor 接口位于 org.springframework.boot 根包（sh-spring 的 SensitiveConfigEnvironmentPostProcessor 经 META-INF/spring.factories 注册）。

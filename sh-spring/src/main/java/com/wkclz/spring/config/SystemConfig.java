@@ -36,5 +36,8 @@ public class SystemConfig {
     private String alarmEmailPassword;
     @Value("${alarm.email.to:admin@wkclz.com}")
     private String alarmEmailTo;
+    // 相同指纹（应用名+异常类名）的告警邮件抑制窗口时长（秒），窗口内只发首封
+    @Value("${alarm.email.suppress-window-seconds:600}")
+    private long alarmEmailSuppressWindowSeconds;
 
 }

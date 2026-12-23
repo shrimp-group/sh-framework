@@ -2,7 +2,6 @@ package com.wkclz.web.rest;
 
 import cn.hutool.core.date.DateUtil;
 import cn.hutool.json.JSONUtil;
-import com.mysql.cj.jdbc.exceptions.MysqlDataTruncation;
 import com.wkclz.core.base.R;
 import com.wkclz.core.exception.CommonException;
 import com.wkclz.core.exception.NotFoundException;
@@ -12,6 +11,7 @@ import com.wkclz.core.exception.ValidationException;
 import com.wkclz.spring.config.SpringContextHolder;
 import com.wkclz.spring.config.SystemConfig;
 import com.wkclz.spring.utils.MailUtil;
+import com.wkclz.web.helper.AlarmEmailSuppressor;
 import com.wkclz.web.helper.LocalThreadHelper;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -21,8 +21,6 @@ import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.BadSqlGrammarException;
-import org.springframework.jdbc.UncategorizedSQLException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -73,28 +71,6 @@ public class ErrorHandler {
 
     @ExceptionHandler(SQLSyntaxErrorException.class)
     public R httpSQLSyntaxErrorException(SQLSyntaxErrorException e, HttpServletRequest request, HttpServletResponse response) {
-        HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
-        printErrorLog(request, response, status, e);
-        return R.error(status.value(), status.getReasonPhrase());
-    }
-
-    @ExceptionHandler(BadSqlGrammarException.class)
-    public R httpBadSqlGrammarException(BadSqlGrammarException e, HttpServletRequest request, HttpServletResponse response) {
-        HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
-        printErrorLog(request, response, status, e);
-        return R.error(status.value(), status.getReasonPhrase());
-    }
-
-    @ExceptionHandler(UncategorizedSQLException.class)
-    public R httpUncategorizedSQLException(UncategorizedSQLException e, HttpServletRequest request, HttpServletResponse response) {
-        HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
-        printErrorLog(request, response, status, e);
-        return R.error(status.value(), status.getReasonPhrase());
-    }
-
-
-    @ExceptionHandler(MysqlDataTruncation.class)
-    public R httpMysqlDataTruncation(MysqlDataTruncation e, HttpServletRequest request, HttpServletResponse response) {
         HttpStatus status = HttpStatus.INTERNAL_SERVER_ERROR;
         printErrorLog(request, response, status, e);
         return R.error(status.value(), status.getReasonPhrase());
@@ -181,8 +157,8 @@ public class ErrorHandler {
         }
 
         String message = e.getMessage();
-        // 安全考虑：不向客户端暴露完整堆栈信息，仅在日志中记录
-        if (message == null || message.trim().isEmpty() || "null".equals(message)) {
+        // 安全考虑：不向客户端暴露完整堆栈信息，仅在日志中记录；数据库类异常统一返回通用消息防 SQL 细节泄露
+        if (isDatabaseException(e) || message == null || message.trim().isEmpty() || "null".equals(message)) {
             message = "Internal Server Error";
         }
         printErrorLog(request, response, status, e);
@@ -202,19 +178,35 @@ public class ErrorHandler {
 
 
     /**
-     * Throwable 找 CommonException，找二级原因
+     * Throwable 找 CommonException，沿完整 cause 链逐层查找
      */
     private static CommonException getCommonException(Throwable throwable) {
-        for (int i = 0; i < 3; i++) {
-            if (throwable == null) {
-                return null;
-            }
-            if (throwable instanceof CommonException commonException) {
+        for (Throwable t : ExceptionUtils.getThrowableList(throwable)) {
+            if (t instanceof CommonException commonException) {
                 return commonException;
             }
-            throwable = throwable.getCause();
         }
         return null;
+    }
+
+    /**
+     * 是否数据库类异常（沿完整 cause 链逐层判断）。
+     * 用类名匹配而非 class 引用，避免对 MySQL 驱动、optional 的 spring-jdbc 硬依赖（换库时 NoClassDefFoundError）。
+     */
+    private static boolean isDatabaseException(Throwable e) {
+        if (e == null) {
+            return false;
+        }
+        for (Throwable t : ExceptionUtils.getThrowableList(e)) {
+            String className = t.getClass().getName();
+            if (className.startsWith("com.mysql.cj.")
+                || className.startsWith("java.sql.")
+                || className.startsWith("org.springframework.jdbc.")
+                || className.startsWith("org.springframework.dao.")) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -272,31 +264,40 @@ public class ErrorHandler {
 
         logger.error("sys request: {} {}, {}", method, uri, errorMsg, e);
 
-        // 发送邮件消息
+        // 发送邮件告警（风暴抑制：指纹窗口内只发首封；异步发送：虚拟线程 fire-and-forget，不阻塞请求线程）
         SystemConfig bean = SpringContextHolder.getBean(SystemConfig.class);
 
         if (!bean.isAlarmEmailEnabled()) {
             return;
         }
 
+        AlarmEmailSuppressor suppressor = SpringContextHolder.getBean(AlarmEmailSuppressor.class);
+        String fingerprint = bean.getApplicationName() + ":" + e.getClass().getName();
+        AlarmEmailSuppressor.Decision decision = suppressor.tryAcquire(fingerprint);
+        if (!decision.send()) {
+            return;
+        }
+
         String applicationName = bean.getApplicationName();
         String now = DateUtil.format(new Date(), "yyyy-MM-dd HH:mm:ss");
         String subject = String.format("【%s】日志异常警告@%s: %s", applicationName, now, errorMsg);
-        String html = buildHtml(errorMsg, now, e, request, bean);
+        String html = buildHtml(errorMsg, now, e, request, bean, decision.prevWindowTotal());
 
-        try {
-            MailUtil mu = new MailUtil();
-            mu.setEmailHost(bean.getAlarmEmailHost());
-            mu.setEmailFrom(bean.getAlarmEmailFrom());
-            mu.setEmailPassword(bean.getAlarmEmailPassword());
-            mu.setToEmails(bean.getAlarmEmailTo());
+        Thread.startVirtualThread(() -> {
+            try {
+                MailUtil mu = new MailUtil();
+                mu.setEmailHost(bean.getAlarmEmailHost());
+                mu.setEmailFrom(bean.getAlarmEmailFrom());
+                mu.setEmailPassword(bean.getAlarmEmailPassword());
+                mu.setToEmails(bean.getAlarmEmailTo());
 
-            mu.setSubject(subject);
-            mu.setContent(html);
-            mu.sendEmail();
-        } catch (Exception exception) {
-            logger.error("发送邮件异常: {}", exception.getMessage());
-        }
+                mu.setSubject(subject);
+                mu.setContent(html);
+                mu.sendEmail();
+            } catch (Exception exception) {
+                logger.error("发送邮件异常: {}", exception.getMessage(), exception);
+            }
+        });
 
     }
 
@@ -313,13 +314,16 @@ public class ErrorHandler {
                    .replace("'", "&#39;");
     }
 
-    private static String buildHtml(String errorMsg, String now, Exception e, HttpServletRequest request, SystemConfig bean) {
+    private static String buildHtml(String errorMsg, String now, Exception e, HttpServletRequest request, SystemConfig bean, long prevWindowTotal) {
         String method = request.getMethod();
         String uri = request.getRequestURI();
         String applicationName = bean.getApplicationName();
 
         // 请求 Filter 拦截器可能记录了请求信息，若存在，则打印出来
         Object requestLog = LocalThreadHelper.get(REQUEST_LOG);
+
+        // 上一窗口聚合次数（<=1 无抑制意义，省略）
+        String alarmSummary = prevWindowTotal > 1 ? "<div>窗口期内共 " + prevWindowTotal + " 次</div>" : "";
 
         String html = """
             <html>
@@ -330,6 +334,7 @@ public class ErrorHandler {
                     <div>请求详情: </div>
                     <pre>${requestLog}</pre>
                     <pre>异常摘要: ${errorMsg}</pre>
+                    ${alarmSummary}
                     <div>异常内容: </div>
                     <pre>${stackTrace}</pre>
                 </body>
@@ -340,6 +345,7 @@ public class ErrorHandler {
         html = html.replace("${url}", escapeHtml(method + ":" + uri));
         html = html.replace("${requestLog}", requestLog == null ? "无请求详情" : escapeHtml(JSONUtil.toJsonPrettyStr(requestLog)));
         html = html.replace("${errorMsg}", escapeHtml(errorMsg));
+        html = html.replace("${alarmSummary}", alarmSummary);
         html = html.replace("${stackTrace}", escapeHtml(e.getMessage()) + "<br />" + escapeHtml(ExceptionUtils.getStackTrace(e)));
         return html;
     }
