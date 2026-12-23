@@ -46,7 +46,7 @@ flowchart TD
 
 ## 3. 涉及代码与上下文 (AI开发关键)
 为了完成或修改此故事，AI 需要重点阅读以下核心代码文件：
-- `sh-web/src/main/java/com/wkclz/web/helper/RestHelper.java` (REST接口扫描工具，提取元数据、参数信息、返回类型)
+- `sh-web/src/main/java/com/wkclz/web/helper/RestHelper.java` (REST接口扫描工具，提取元数据、参数信息、返回类型；扫描结果按 packagePath|appCode|filter 组合缓存（Guava Cache，写入后 30 分钟过期、容量上限 100，防 key 无界与长期占用内存），重复调用不重扫 classpath；已知局限：devtools restart 换 classloader 后缓存陈旧、运行期动态新增接口不感知需重启)
 - `sh-web/src/main/java/com/wkclz/web/bean/RestInfo.java` (接口元数据Bean，包含URI/方法/描述/模块/参数/返回类型)
 - `sh-web/src/main/java/com/wkclz/web/bean/RestParam.java` (参数元数据Bean，包含参数名称/类型/注解/必需性/默认值/泛型)
 - `sh-core/src/main/java/com/wkclz/core/annotation/Router.java` (路由注解，声明模块和前缀)

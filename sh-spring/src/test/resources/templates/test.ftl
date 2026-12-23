@@ -1,0 +1,1 @@
+classpath template for FreeMarkerTemplateUtilTest

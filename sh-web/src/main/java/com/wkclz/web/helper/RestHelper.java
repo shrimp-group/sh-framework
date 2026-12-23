@@ -1,6 +1,8 @@
 package com.wkclz.web.helper;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import com.wkclz.tool.utils.ClassUtil;
 import com.wkclz.tool.utils.StringUtil;
 import com.wkclz.web.bean.RestInfo;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -23,11 +26,26 @@ import java.util.Set;
  * REST 接口扫描工具类
  * 用于扫描项目的所有 RESTful 接口，支持 Swagger 注解解析和结构扫描
  *
+ * <p>已知局限：扫描结果按参数组合缓存（写入后 30 分钟过期，容量上限 100，防 key 无界与长期占用内存），
+ * Spring devtools restart 换 classloader 后缓存陈旧，运行期动态新增接口不会被感知（需重启）。
+ *
  * @author shrimp
  */
 public class RestHelper {
 
     private static final Logger logger = LoggerFactory.getLogger(RestHelper.class);
+
+    /** 缓存写入后过期时长（分钟） */
+    private static final long CACHE_EXPIRE_MINUTES = 30;
+
+    /** 缓存条目上限（key 含调用方自由输入的 filter/appCode，需防无界） */
+    private static final long CACHE_MAX_SIZE = 100;
+
+    /** 扫描结果缓存，key = packagePath|appCode|filter 组合 */
+    private static final Cache<String, List<RestInfo>> MAPPING_CACHE = CacheBuilder.newBuilder()
+        .expireAfterWrite(Duration.ofMinutes(CACHE_EXPIRE_MINUTES))
+        .maximumSize(CACHE_MAX_SIZE)
+        .build();
 
     /**
      * 获取所有接口字符串
@@ -50,6 +68,21 @@ public class RestHelper {
     }
 
     public static List<RestInfo> getMapping(String packagePath, String appCode, String filter) {
+        String cacheKey = packagePath + "|" + appCode + "|" + filter;
+        List<RestInfo> cached = MAPPING_CACHE.getIfPresent(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+
+        List<RestInfo> rests = scanMapping(packagePath, appCode, filter);
+        MAPPING_CACHE.put(cacheKey, rests);
+        return rests;
+    }
+
+    /**
+     * 全量扫描（仅缓存未命中时执行）
+     */
+    private static List<RestInfo> scanMapping(String packagePath, String appCode, String filter) {
 
 
         if (packagePath == null) {

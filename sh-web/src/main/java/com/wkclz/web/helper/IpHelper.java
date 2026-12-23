@@ -40,9 +40,18 @@ public class IpHelper {
                 ipAddress = inet == null ? null : inet.getHostAddress();
             }
         }
-        // 对于通过多个代理的情况，第一个IP为客户端真实IP,多个IP按照','分割
+        // 对于通过多个代理的情况，最右段由可信代理写入，从右往左取第一个非 unknown 地址，防客户端伪造最左段
         if (ipAddress != null && ipAddress.contains(",")) {
-            ipAddress = ipAddress.substring(0, ipAddress.indexOf(",")).trim();
+            String[] segments = ipAddress.split(",");
+            String trusted = null;
+            for (int i = segments.length - 1; i >= 0; i--) {
+                String candidate = segments[i].trim();
+                if (!candidate.isEmpty() && !"unknown".equalsIgnoreCase(candidate)) {
+                    trusted = candidate;
+                    break;
+                }
+            }
+            ipAddress = trusted != null ? trusted : segments[0].trim();
         }
         return ipAddress;
     }

@@ -1,83 +1,87 @@
 package com.wkclz.spring.utils;
 
+
 import com.wkclz.core.exception.SystemException;
 import freemarker.cache.ClassTemplateLoader;
-import freemarker.cache.NullCacheStorage;
 import freemarker.cache.StringTemplateLoader;
 import freemarker.template.Configuration;
 import freemarker.template.Template;
 import freemarker.template.TemplateException;
 import freemarker.template.TemplateExceptionHandler;
 import org.apache.commons.lang3.StringUtils;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.ui.freemarker.FreeMarkerTemplateUtils;
 
 import java.io.File;
 import java.io.IOException;
 import java.util.Map;
-import java.util.concurrent.locks.ReentrantLock;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /**
- * Description:
- * Created: wangkaicun @ 2018-03-20 下午11:47
+ * FreeMarker 模板工具
+ *
+ * <p>classpath 模板与目录模板使用相互隔离的 Configuration，目录调用不劫持全局加载器；
+ * 模板缓存默认开启，模板文件热更新后可调 clearCache()。
+ *
+ * @author shrimp
  */
 public class FreeMarkerTemplateUtil {
-
-    private static final Logger logger = LoggerFactory.getLogger(FreeMarkerTemplateUtil.class);
 
     private FreeMarkerTemplateUtil() {
     }
 
-    private static final Configuration CONFIGURATION = new Configuration(Configuration.VERSION_2_3_22);
+    /** classpath 模板配置（/templates 目录），static 期设置 loader 一次 */
+    private static final Configuration CLASSPATH_CONFIGURATION = new Configuration(Configuration.VERSION_2_3_22);
 
-    // 用于保护 CONFIGURATION 的 setTemplateLoader / setDirectoryForTemplateLoading 操作线程安全
-    private static final ReentrantLock CONFIG_LOCK = new ReentrantLock();
+    /** 目录模板配置缓存，key = 目录路径，各目录相互隔离 */
+    private static final ConcurrentMap<String, Configuration> DIR_CONFIGURATIONS = new ConcurrentHashMap<>();
 
     static {
-        //这里比较重要，用来指定加载模板所在的路径
-        CONFIGURATION.setTemplateLoader(new ClassTemplateLoader(FreeMarkerTemplateUtil.class, "/templates"));
-        CONFIGURATION.setDefaultEncoding("UTF-8");
-        CONFIGURATION.setTemplateExceptionHandler(TemplateExceptionHandler.RETHROW_HANDLER);
-        CONFIGURATION.setCacheStorage(NullCacheStorage.INSTANCE);
+        CLASSPATH_CONFIGURATION.setTemplateLoader(new ClassTemplateLoader(FreeMarkerTemplateUtil.class, "/templates"));
+        CLASSPATH_CONFIGURATION.setDefaultEncoding("UTF-8");
+        CLASSPATH_CONFIGURATION.setTemplateExceptionHandler(TemplateExceptionHandler.RETHROW_HANDLER);
     }
 
     public static Template getTemplate(String templateName) {
         try {
-            CONFIG_LOCK.lock();
-            CONFIGURATION.setTemplateLoader(new ClassTemplateLoader(FreeMarkerTemplateUtil.class, "/templates"));
-            return CONFIGURATION.getTemplate(templateName);
+            return CLASSPATH_CONFIGURATION.getTemplate(templateName);
         } catch (IOException e) {
             throw SystemException.of(e.getMessage());
-        } finally {
-            CONFIG_LOCK.unlock();
         }
     }
 
     /**
-     * 自定义路径
+     * 自定义路径模板，各目录独立 Configuration，不劫持 classpath 加载
      *
-     * @param templateName
-     * @param templatesDir
-     * @return
-     * @throws IOException
+     * @param templateName 模板名
+     * @param templatesDir 模板目录
+     * @return 模板
      */
     public static Template getTemplate(String templateName, String templatesDir) {
-        try {
-            CONFIG_LOCK.lock();
-            if (StringUtils.isNotBlank(templatesDir)) {
-                CONFIGURATION.setDirectoryForTemplateLoading(new File(templatesDir));
+        if (StringUtils.isBlank(templatesDir)) {
+            return getTemplate(templateName);
+        }
+        Configuration configuration = DIR_CONFIGURATIONS.computeIfAbsent(templatesDir, dir -> {
+            Configuration config = new Configuration(Configuration.VERSION_2_3_22);
+            try {
+                config.setDirectoryForTemplateLoading(new File(dir));
+            } catch (IOException e) {
+                throw SystemException.of(e.getMessage(), e);
             }
-            return CONFIGURATION.getTemplate(templateName);
+            config.setDefaultEncoding("UTF-8");
+            config.setTemplateExceptionHandler(TemplateExceptionHandler.RETHROW_HANDLER);
+            return config;
+        });
+        try {
+            return configuration.getTemplate(templateName);
         } catch (IOException e) {
             throw SystemException.of(e.getMessage());
-        } finally {
-            CONFIG_LOCK.unlock();
         }
     }
 
     public static void clearCache() {
-        CONFIGURATION.clearTemplateCache();
+        CLASSPATH_CONFIGURATION.clearTemplateCache();
+        DIR_CONFIGURATIONS.values().forEach(Configuration::clearTemplateCache);
     }
 
 
