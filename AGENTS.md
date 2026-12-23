@@ -415,7 +415,7 @@ pagehelper:
 | `CheckPwdUtil` | sh-tool | 密码强度检查 |
 | `DesTool` / `RsaTool` | sh-tool | 对称/非对称加密 |
 | `Md5Tool` / `ShaTool` / `Base64Tool` | sh-tool | 摘要/编码 |
-| `RedisHelper` | sh-redis | Redis 全数据类型操作（String/Hash/List/Set/ZSet） |
+| `RedisHelper` | sh-redis | Redis 全数据类型操作（String/Hash/List/Set/ZSet），异常透传不吞错 |
 | `RedisLock` | sh-redis | 分布式锁（Redisson RLock：可重入、watchdog 自动续期、pub/sub 限时等待） |
 | `TimestampSequenceGenerator` | sh-redis | 时间戳序列 ID 生成器（yyMMddHHmmssxxxx，按秒 Redis INCRBY 协调序列，自适应步长，Redis 不可用阻止生成） |
 | `RedisIdGenerator` | sh-redis | ID 生成器兼容门面（对外签名不变，内部委托 TimestampSequenceGenerator，Base32 编码，规避大小写不敏感场景唯一性问题） |
@@ -462,7 +462,7 @@ pagehelper:
 6. **消息格式化**：使用 `StringFormat.of()` 格式化异常消息，不要使用字符串拼接。
 7. **敏感配置**：密码、密钥不要硬编码，敏感值使用 `ENC(...)` 包裹，由 SensitiveConfigEnvironmentPostProcessor 透明解密，口令仅经环境变量 SH_CONFIG_DECRYPT_PASSWORD 注入，无需配置文件入口。
 8. **MyBatis 拦截器链**：修改拦截器时注意执行顺序（Query → Update → BoundSql），以及 `@Blob` / `deleted` / `version` 的自动处理逻辑。
-9. **Redis 操作容错**：`RedisHelper` 所有方法 try-catch 返回默认值（false/null/0），不向上抛出。如果业务需要感知 Redis 异常，需自行处理。
+9. **Redis 操作容错**：`RedisHelper` 所有方法异常直接透传（2026-12-23 起，BREAKING：不再吞异常返回默认值），调用方必须显式处理 Redis 异常；需要容错降级的业务自行 try-catch 定义降级值。框架内 `RedisMessageQueueImpl` 已自带容错。`increment(key, timeout, unit)` 经 Lua 脚本原子执行 INCR + 首次 PEXPIRE
 10. **MQTT 配置前缀**：MQTT 使用 `shrimp.cloud.mqtt.*` 而非 `sh.mqtt.*`，修改配置时注意区分。
 11. **自动配置命名**：大部分模块使用 `Sh{Module}AutoConfig`，但 sh-xxljob 使用 `XxlJobAutoConfigure`，sh-mqtt 使用 `MqttAutoConfigure`，新增模块建议统一为 `Sh{Module}AutoConfig`。
 
@@ -577,7 +577,7 @@ pagehelper:
 5. 使用 `StringFormat.of()` 格式化异常消息，不要使用字符串拼接
 6. 敏感配置（密码、密钥）不要硬编码，使用配置注入或环境变量
 7. 修改拦截器时注意执行顺序和自动处理逻辑（@Blob / deleted / version）
-8. Redis 操作默认容错（不抛异常），如需感知异常需自行处理
+8. Redis 操作异常直接透传（不吞异常），调用方需显式处理或自行容错
 
 ## 编码规则
 

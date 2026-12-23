@@ -1,9 +1,9 @@
 package com.wkclz.redis.helper;
 
 import jakarta.annotation.Resource;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -14,8 +14,11 @@ import java.util.concurrent.TimeUnit;
 /**
  * Redis 工具类
  *
+ * <p>异常语义：所有方法不捕获异常，Redis 操作异常（连接失败、序列化失败等）直接向上抛出，
+ * 由调用方显式处理；需要容错降级的业务请自行 try-catch 定义降级值。
+ *
+ * @author wkclz
  */
-@Slf4j
 @Component
 public class RedisHelper {
 
@@ -25,6 +28,15 @@ public class RedisHelper {
     @Resource
     private StringRedisTemplate stringRedisTemplate;
 
+    /**
+     * 自增并首次设置过期的 Lua 脚本：INCR 后结果为 1（首次）时 PEXPIRE，
+     * 单脚本原子执行，EXPIRE 失败不会遗留无 TTL 的永生 key
+     */
+    private static final DefaultRedisScript<Long> INCR_WITH_EXPIRE_SCRIPT = new DefaultRedisScript<>(
+        "local v = redis.call('INCR', KEYS[1]) " +
+        "if v == 1 then redis.call('PEXPIRE', KEYS[1], ARGV[1]) end " +
+        "return v", Long.class);
+
     // ============================ 对象存储 ============================
 
     /**
@@ -32,16 +44,11 @@ public class RedisHelper {
      *
      * @param key   键
      * @param value 值
-     * @return 是否成功
+     * @return 保存成功返回 true（失败时异常上抛）
      */
     public boolean set(String key, Object value) {
-        try {
-            redisTemplate.opsForValue().set(key, value);
-            return true;
-        } catch (Exception e) {
-            log.error("Redis set error: ", e);
-            return false;
-        }
+        redisTemplate.opsForValue().set(key, value);
+        return true;
     }
 
     /**
@@ -51,16 +58,11 @@ public class RedisHelper {
      * @param value    值
      * @param timeout  过期时间
      * @param timeUnit 时间单位
-     * @return 是否成功
+     * @return 保存成功返回 true（失败时异常上抛）
      */
     public boolean set(String key, Object value, long timeout, TimeUnit timeUnit) {
-        try {
-            redisTemplate.opsForValue().set(key, value, timeout, timeUnit);
-            return true;
-        } catch (Exception e) {
-            log.error("Redis set error: ", e);
-            return false;
-        }
+        redisTemplate.opsForValue().set(key, value, timeout, timeUnit);
+        return true;
     }
 
     /**
@@ -71,23 +73,18 @@ public class RedisHelper {
      * @param value    值
      * @param timeout  过期时间
      * @param timeUnit 时间单位
-     * @return 是否成功
+     * @return 键不存在且写入成功时 true；键已存在时 false
      */
     public boolean setIfAbsent(String key, Object value, long timeout, TimeUnit timeUnit) {
-        try {
-            Boolean result = redisTemplate.opsForValue().setIfAbsent(key, value, timeout, timeUnit);
-            return result != null && result;
-        } catch (Exception e) {
-            log.error("Redis setIfAbsent error: ", e);
-            return false;
-        }
+        Boolean result = redisTemplate.opsForValue().setIfAbsent(key, value, timeout, timeUnit);
+        return result != null && result;
     }
 
     /**
      * 获取对象
      *
      * @param key 键
-     * @return 值
+     * @return 值，键不存在时返回 null
      */
     public Object get(String key) {
         return key == null ? null : redisTemplate.opsForValue().get(key);
@@ -100,16 +97,11 @@ public class RedisHelper {
      *
      * @param key   键
      * @param value 值
-     * @return 是否成功
+     * @return 保存成功返回 true（失败时异常上抛）
      */
     public boolean setString(String key, String value) {
-        try {
-            stringRedisTemplate.opsForValue().set(key, value);
-            return true;
-        } catch (Exception e) {
-            log.error("Redis setString error: ", e);
-            return false;
-        }
+        stringRedisTemplate.opsForValue().set(key, value);
+        return true;
     }
 
     /**
@@ -119,16 +111,11 @@ public class RedisHelper {
      * @param value    值
      * @param timeout  过期时间
      * @param timeUnit 时间单位
-     * @return 是否成功
+     * @return 保存成功返回 true（失败时异常上抛）
      */
     public boolean setString(String key, String value, long timeout, TimeUnit timeUnit) {
-        try {
-            stringRedisTemplate.opsForValue().set(key, value, timeout, timeUnit);
-            return true;
-        } catch (Exception e) {
-            log.error("Redis setString error: ", e);
-            return false;
-        }
+        stringRedisTemplate.opsForValue().set(key, value, timeout, timeUnit);
+        return true;
     }
 
     /**
@@ -136,16 +123,11 @@ public class RedisHelper {
      *
      * @param key   键
      * @param value 值
-     * @return 是否成功
+     * @return 保存成功返回 true（失败时异常上抛）
      */
     public boolean setNumber(String key, Number value) {
-        try {
-            stringRedisTemplate.opsForValue().set(key, String.valueOf(value));
-            return true;
-        } catch (Exception e) {
-            log.error("Redis setNumber error: ", e);
-            return false;
-        }
+        stringRedisTemplate.opsForValue().set(key, String.valueOf(value));
+        return true;
     }
 
     /**
@@ -155,23 +137,18 @@ public class RedisHelper {
      * @param value    值
      * @param timeout  过期时间
      * @param timeUnit 时间单位
-     * @return 是否成功
+     * @return 保存成功返回 true（失败时异常上抛）
      */
     public boolean setNumber(String key, Number value, long timeout, TimeUnit timeUnit) {
-        try {
-            stringRedisTemplate.opsForValue().set(key, String.valueOf(value), timeout, timeUnit);
-            return true;
-        } catch (Exception e) {
-            log.error("Redis setNumber error: ", e);
-            return false;
-        }
+        stringRedisTemplate.opsForValue().set(key, String.valueOf(value), timeout, timeUnit);
+        return true;
     }
 
     /**
      * 获取纯字符串
      *
      * @param key 键
-     * @return 值
+     * @return 值，键不存在时返回 null
      */
     public String getString(String key) {
         return key == null ? null : stringRedisTemplate.opsForValue().get(key);
@@ -184,16 +161,11 @@ public class RedisHelper {
      * @return 自增后的值
      */
     public Long increment(String key) {
-        try {
-            return stringRedisTemplate.opsForValue().increment(key);
-        } catch (Exception e) {
-            log.error("Redis increment error: ", e);
-            return null;
-        }
+        return stringRedisTemplate.opsForValue().increment(key);
     }
 
     /**
-     * 自增并设置过期时间（如果键不存在）
+     * 自增并设置过期时间（仅首次自增时设置），INCR 与 PEXPIRE 经单个 Lua 脚本原子执行
      *
      * @param key      键
      * @param timeout  过期时间
@@ -201,32 +173,19 @@ public class RedisHelper {
      * @return 自增后的值
      */
     public Long increment(String key, long timeout, TimeUnit timeUnit) {
-        try {
-            Long result = stringRedisTemplate.opsForValue().increment(key);
-            if (result != null && result == 1) {
-                stringRedisTemplate.expire(key, timeout, timeUnit);
-            }
-            return result;
-        } catch (Exception e) {
-            log.error("Redis increment with expire error: ", e);
-            return null;
-        }
+        String to = String.valueOf(timeUnit.toMillis(timeout));
+        return stringRedisTemplate.execute(INCR_WITH_EXPIRE_SCRIPT, List.of(key), to);
     }
 
     /**
      * 删除键
      *
      * @param key 键
-     * @return 是否成功
+     * @return 键存在且删除成功时 true；键不存在时 false
      */
     public boolean delete(String key) {
-        try {
-            Boolean result = redisTemplate.delete(key);
-            return result != null && result;
-        } catch (Exception e) {
-            log.error("Redis delete error: ", e);
-            return false;
-        }
+        Boolean result = redisTemplate.delete(key);
+        return result != null && result;
     }
 
     /**
@@ -236,13 +195,8 @@ public class RedisHelper {
      * @return 删除的数量
      */
     public long delete(Set<String> keys) {
-        try {
-            Long result = redisTemplate.delete(keys);
-            return result != null ? result : 0;
-        } catch (Exception e) {
-            log.error("Redis delete error: ", e);
-            return 0;
-        }
+        Long result = redisTemplate.delete(keys);
+        return result != null ? result : 0;
     }
 
     // ============================ Hash ============================
@@ -253,16 +207,11 @@ public class RedisHelper {
      * @param key     键
      * @param hashKey 哈希键
      * @param value   值
-     * @return 是否成功
+     * @return 保存成功返回 true（失败时异常上抛）
      */
     public boolean hSet(String key, String hashKey, Object value) {
-        try {
-            redisTemplate.opsForHash().put(key, hashKey, value);
-            return true;
-        } catch (Exception e) {
-            log.error("Redis hSet error: ", e);
-            return false;
-        }
+        redisTemplate.opsForHash().put(key, hashKey, value);
+        return true;
     }
 
     /**
@@ -270,7 +219,7 @@ public class RedisHelper {
      *
      * @param key     键
      * @param hashKey 哈希键
-     * @return 值
+     * @return 值，键不存在时返回 null
      */
     public Object hGet(String key, String hashKey) {
         return redisTemplate.opsForHash().get(key, hashKey);
@@ -280,7 +229,7 @@ public class RedisHelper {
      * 获取所有哈希值
      *
      * @param key 键
-     * @return 哈希映射
+     * @return 哈希映射，键不存在时返回空 Map
      */
     public Map<Object, Object> hGetAll(String key) {
         return redisTemplate.opsForHash().entries(key);
@@ -293,62 +242,42 @@ public class RedisHelper {
      *
      * @param key   键
      * @param value 值
-     * @return 添加的数量
+     * @return 添加后的列表长度
      */
     public long lPush(String key, Object value) {
-        try {
-            return redisTemplate.opsForList().leftPush(key, value);
-        } catch (Exception e) {
-            log.error("Redis lPush error: ", e);
-            return 0;
-        }
+        return redisTemplate.opsForList().leftPush(key, value);
     }
 
     /**
      * 从列表右侧弹出元素
      *
      * @param key 键
-     * @return 弹出的元素
+     * @return 弹出的元素，列表为空时返回 null
      */
     public Object rPop(String key) {
-        try {
-            return redisTemplate.opsForList().rightPop(key);
-        } catch (Exception e) {
-            log.error("Redis rPop error: ", e);
-            return null;
-        }
+        return redisTemplate.opsForList().rightPop(key);
     }
 
     /**
      * 从列表左侧弹出元素
      *
      * @param key 键
-     * @return 弹出的元素
+     * @return 弹出的元素，列表为空时返回 null
      */
     public Object lPop(String key) {
-        try {
-            return redisTemplate.opsForList().leftPop(key);
-        } catch (Exception e) {
-            log.error("Redis lPop error: ", e);
-            return null;
-        }
+        return redisTemplate.opsForList().leftPop(key);
     }
 
     /**
      * 从列表左侧弹出元素（阻塞式）
      *
-     * @param key     键
-     * @param timeout 超时时间
+     * @param key      键
+     * @param timeout  超时时间
      * @param timeUnit 时间单位
-     * @return 弹出的元素，如果超时则返回 null
+     * @return 弹出的元素，超时未弹出返回 null
      */
     public Object bLPop(String key, long timeout, TimeUnit timeUnit) {
-        try {
-            return redisTemplate.opsForList().leftPop(key, timeout, timeUnit);
-        } catch (Exception e) {
-            log.error("Redis bLPop error: ", e);
-            return null;
-        }
+        return redisTemplate.opsForList().leftPop(key, timeout, timeUnit);
     }
 
     /**
@@ -358,12 +287,7 @@ public class RedisHelper {
      * @return 列表长度
      */
     public long lLen(String key) {
-        try {
-            return redisTemplate.opsForList().size(key);
-        } catch (Exception e) {
-            log.error("Redis lLen error: ", e);
-            return 0;
-        }
+        return redisTemplate.opsForList().size(key);
     }
 
     /**
@@ -375,12 +299,7 @@ public class RedisHelper {
      * @return 元素列表
      */
     public List<Object> lRange(String key, long start, long end) {
-        try {
-            return redisTemplate.opsForList().range(key, start, end);
-        } catch (Exception e) {
-            log.error("Redis lRange error: ", e);
-            return null;
-        }
+        return redisTemplate.opsForList().range(key, start, end);
     }
 
     // ============================ Set ============================
@@ -393,27 +312,17 @@ public class RedisHelper {
      * @return 添加的数量
      */
     public long sAdd(String key, Object... values) {
-        try {
-            return redisTemplate.opsForSet().add(key, values);
-        } catch (Exception e) {
-            log.error("Redis sAdd error: ", e);
-            return 0;
-        }
+        return redisTemplate.opsForSet().add(key, values);
     }
 
     /**
      * 获取集合所有元素
      *
      * @param key 键
-     * @return 元素集合
+     * @return 元素集合，键不存在时返回空 Set
      */
     public Set<Object> sMembers(String key) {
-        try {
-            return redisTemplate.opsForSet().members(key);
-        } catch (Exception e) {
-            log.error("Redis sMembers error: ", e);
-            return null;
-        }
+        return redisTemplate.opsForSet().members(key);
     }
 
     // ============================ ZSet ============================
@@ -424,15 +333,10 @@ public class RedisHelper {
      * @param key   键
      * @param value 值
      * @param score 分数
-     * @return 是否成功
+     * @return 元素为新增时 true；元素已存在（仅更新分数）时 false
      */
     public boolean zAdd(String key, Object value, double score) {
-        try {
-            return redisTemplate.opsForZSet().add(key, value, score);
-        } catch (Exception e) {
-            log.error("Redis zAdd error: ", e);
-            return false;
-        }
+        return redisTemplate.opsForZSet().add(key, value, score);
     }
 
     /**
@@ -442,18 +346,13 @@ public class RedisHelper {
      * @param start  开始索引
      * @param end    结束索引
      * @param isDesc 是否降序
-     * @return 元素列表
+     * @return 元素集合
      */
     public Set<Object> zRange(String key, long start, long end, boolean isDesc) {
-        try {
-            if (isDesc) {
-                return redisTemplate.opsForZSet().reverseRange(key, start, end);
-            } else {
-                return redisTemplate.opsForZSet().range(key, start, end);
-            }
-        } catch (Exception e) {
-            log.error("Redis zRange error: ", e);
-            return null;
+        if (isDesc) {
+            return redisTemplate.opsForZSet().reverseRange(key, start, end);
+        } else {
+            return redisTemplate.opsForZSet().range(key, start, end);
         }
     }
 
@@ -465,16 +364,11 @@ public class RedisHelper {
      * @param key     键
      * @param timeout 过期时间
      * @param unit    时间单位
-     * @return 是否成功
+     * @return 键存在且设置成功时 true；键不存在时 false
      */
     public boolean expire(String key, long timeout, TimeUnit unit) {
-        try {
-            Boolean result = redisTemplate.expire(key, timeout, unit);
-            return result != null && result;
-        } catch (Exception e) {
-            log.error("Redis expire error: ", e);
-            return false;
-        }
+        Boolean result = redisTemplate.expire(key, timeout, unit);
+        return result != null && result;
     }
 
     /**
@@ -482,16 +376,11 @@ public class RedisHelper {
      *
      * @param key  键
      * @param unit 时间单位
-     * @return 剩余过期时间
+     * @return 剩余过期时间，键不存在时返回 -2，键存在但无 TTL 时返回 -1
      */
     public long getExpire(String key, TimeUnit unit) {
-        try {
-            Long result = redisTemplate.getExpire(key, unit);
-            return result != null ? result : 0;
-        } catch (Exception e) {
-            log.error("Redis getExpire error: ", e);
-            return 0;
-        }
+        Long result = redisTemplate.getExpire(key, unit);
+        return result != null ? result : 0;
     }
 
     /**
@@ -501,13 +390,8 @@ public class RedisHelper {
      * @return 是否存在
      */
     public boolean hasKey(String key) {
-        try {
-            Boolean result = redisTemplate.hasKey(key);
-            return result != null && result;
-        } catch (Exception e) {
-            log.error("Redis hasKey error: ", e);
-            return false;
-        }
+        Boolean result = redisTemplate.hasKey(key);
+        return result != null && result;
     }
 
 }
