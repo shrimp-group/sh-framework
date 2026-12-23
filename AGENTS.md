@@ -429,7 +429,7 @@ pagehelper:
 | `SpringContextHolder` | sh-spring | Spring 上下文全局持有器（静态获取 Bean） |
 | `SnowflakeHelper` | sh-spring | 雪花 ID 辅助类（HuTool Snowflake，workerId 显式配置，未配置 fail-fast） |
 | `ConfigCryptoHelper` | sh-spring | 配置值 AES-GCM 加解密与 CLI（ENC(...) 透明解密底层实现） |
-| `MailUtil` | sh-spring | 邮件发送（HTML / 内嵌图片 / 附件） |
+| `MailUtil` | sh-spring | 邮件发送（HTML / 内嵌图片 / 附件，JavaMailSender 底座独立构建防串配置，SMTP 超时 10s，异常上抛不吞错） |
 | `PageQuery` | sh-mybatis | 分页查询工具（支持 BaseEntity 和 Pageable 接口） |
 | `MqttProducer` | sh-mqtt | MQTT 消息发布（即时 / 延时 / 批量） |
 | `IdentityContext` | sh-core | 会话信息契约（可空 ThreadLocal + Micrometer accessor 异步传递，含 UserIdentity：userCode/username/nickname/avatar/gender/attributes） |

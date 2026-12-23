@@ -1,21 +1,29 @@
 package com.wkclz.spring.utils;
 
 
-import jakarta.mail.*;
-import jakarta.mail.internet.MimeMessage;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.wkclz.core.exception.SystemException;
+import jakarta.mail.MessagingException;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.mail.MailException;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.MimeMessageHelper;
 
 import java.io.File;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.Properties;
 
+/**
+ * 邮件发送工具（JavaMailSender 底座）
+ *
+ * <p>异常语义：参数校验失败与发送失败均抛 SystemException，由调用方显式处理；
+ * 需要容错的调用（如告警链路）自行 try-catch。
+ *
+ * @author shrimp
+ */
 public class MailUtil {
 
-    private static final Logger logger = LoggerFactory.getLogger(MailUtil.class);
+    /** SMTP 连接/读取超时（毫秒），防服务器无响应时线程无限挂起 */
+    private static final int SMTP_TIMEOUT_MILLIS = 10_000;
 
     // 发件人邮箱服务器
     private String emailHost;
@@ -121,221 +129,95 @@ public class MailUtil {
     }
 
     public void sendEmail() {
+        checkParams();
+
+        // 独立构建 JavaMailSenderImpl，不用 Session.getDefaultInstance 全局单例，避免多 host/凭据串配置
+        JavaMailSenderImpl sender = new JavaMailSenderImpl();
+        sender.setHost(emailHost);
+        sender.setUsername(emailFrom);
+        sender.setPassword(emailPassword);
+        sender.setDefaultEncoding("UTF-8");
+        Properties props = sender.getJavaMailProperties();
+        props.put("mail.smtp.auth", "true");
+        props.put("mail.smtp.ssl.enable", "true");
+        props.put("mail.smtp.connectiontimeout", String.valueOf(SMTP_TIMEOUT_MILLIS));
+        props.put("mail.smtp.readtimeout", String.valueOf(SMTP_TIMEOUT_MILLIS));
+        props.put("mail.smtp.writetimeout", String.valueOf(SMTP_TIMEOUT_MILLIS));
+
         try {
-            if (null == this.getEmailHost() || "".equals(this.getEmailHost()) || null == this.getEmailFrom()
-                || "".equals(this.getEmailFrom()) || null == this.getEmailPassword() || "".equals(this.getEmailPassword())) {
-                throw new RuntimeException("发件人信息不完全，请确认发件人信息！");
-            }
-
-            // 收件人邮箱
-            if (toEmails == null || toEmails.trim().isEmpty()) {
-                throw new RuntimeException("收件人不能为空！");
-            }
-            String[] toEmailArray = toEmails.split("[,，;；|]");
-            if (toEmailArray.length < 1) {
-                throw new RuntimeException("收件人不能为空！");
-            }
-            // 使用独立的 Properties 而非 System.getProperties()，避免污染全局系统属性
-            Properties properties = new Properties();
-            properties.setProperty("mail.smtp.host", emailHost);
-            properties.put("mail.smtp.auth", "true");
-            properties.put("mail.smtp.ssl.enable", "true");
-            Session session = Session.getDefaultInstance(properties, new Authenticator() {
-                @Override
-                public PasswordAuthentication getPasswordAuthentication() {
-                    return new PasswordAuthentication(emailFrom, emailPassword);
-                }
-            });
-
-            // 开发环境，开启调试
-            // session.setDebug(Sys.getCurrentEnv() == EnvType.DEV);
-            MimeMessage mimeMessage = new MimeMessage(session);
+            var mimeMessage = sender.createMimeMessage();
             MimeMessageHelper messageHelper = new MimeMessageHelper(mimeMessage, true, "UTF-8");
-            // 设置发件人用户名
             messageHelper.setFrom(emailFrom);
-            // 设置收件人邮箱
-            messageHelper.setTo(toEmailArray);
-            // 邮件主题
+            messageHelper.setTo(toEmails.split("[,，;；|]"));
             messageHelper.setSubject(subject);
             // true 表示启动HTML格式的邮件
             messageHelper.setText(content, true);
 
-            // 添加图片
-            if (null != pictures) {
-                for (Map.Entry<String, String> entry : pictures.entrySet()) {
-                    String cid = entry.getKey();
-                    String filePath = entry.getValue();
-                    if (null == cid || null == filePath) {
-                        throw new RuntimeException("请确认每张图片的ID和图片地址是否齐全！");
-                    }
-                    File file = new File(filePath);
-                    if (!file.exists()) {
-                        throw new RuntimeException("图片" + filePath + "不存在！");
-                    }
-                    FileSystemResource img = new FileSystemResource(file);
-                    messageHelper.addInline(cid, img);
-                }
-            }
-            // 添加附件
-            if (null != attachments) {
-                for (Map.Entry<String, String> entry : attachments.entrySet()) {
-                    String cid = entry.getKey();
-                    String filePath = entry.getValue();
-                    if (null == cid || null == filePath) {
-                        throw new RuntimeException("请确认每个附件的ID和地址是否齐全！");
-                    }
-                    File file = new File(filePath);
-                    if (!file.exists()) {
-                        throw new RuntimeException("附件" + filePath + "不存在！");
-                    }
-                    FileSystemResource fileResource = new FileSystemResource(file);
-                    messageHelper.addAttachment(cid, fileResource);
-                }
-            }
-            // 发送邮件
-            Transport.send(mimeMessage);
-        } catch (MessagingException e) {
-            logger.error(e.getMessage(), e);
+            addPictures(messageHelper);
+            addAttachments(messageHelper);
+
+            sender.send(mimeMessage);
+        } catch (MessagingException | MailException e) {
+            throw SystemException.of("send email failed: {}", e.getMessage(), e);
         }
     }
 
-    public static void mainFun() {
-        MailUtil mu = new MailUtil();
-        mu.setEmailHost("smtp.exmail.qq.com");
-        mu.setEmailFrom("test@wkclz.com");
-        mu.setEmailPassword("testPassword");
-        mu.setToEmails("wkclz@qq.com");
-
-        // test1(mu);
-        test2(mu);
-        // test3(mu);
-        // test4(mu);
-        // test5(mu);
-        // test6(mu);
+    /**
+     * 参数校验：发件人信息、收件人必填
+     */
+    private void checkParams() {
+        if (isBlank(emailHost) || isBlank(emailFrom) || isBlank(emailPassword)) {
+            throw SystemException.of("发件人信息不完全，请确认发件人信息！");
+        }
+        if (isBlank(toEmails)) {
+            throw SystemException.of("收件人不能为空！");
+        }
     }
 
-    public static void test1(MailUtil mu) {
-        String subject = "第一封，简单文本邮件";
-        StringBuilder builder = new StringBuilder();
-        builder.append("我相信天上不会掉馅饼");
-        String content = builder.toString();
-
-        mu.setSubject(subject);
-        mu.setContent(content);
-
-        mu.sendEmail();
+    /**
+     * 添加内嵌图片
+     */
+    private void addPictures(MimeMessageHelper messageHelper) throws MessagingException {
+        if (pictures == null) {
+            return;
+        }
+        for (Map.Entry<String, String> entry : pictures.entrySet()) {
+            String cid = entry.getKey();
+            String filePath = entry.getValue();
+            if (cid == null || filePath == null) {
+                throw SystemException.of("请确认每张图片的ID和图片地址是否齐全！");
+            }
+            File file = new File(filePath);
+            if (!file.exists()) {
+                throw SystemException.of("图片{}不存在！", filePath);
+            }
+            messageHelper.addInline(cid, new FileSystemResource(file));
+        }
     }
 
-    public static void test2(MailUtil mu) {
-        String subject = "第二封，HTML邮件";
-        StringBuilder builder = new StringBuilder();
-        builder.append("<html><body>老婆：<br />我是你的老公吗？<br />是的，是很久了。<br /></body></html>");
-        String content = builder.toString();
-
-        mu.setSubject(subject);
-        mu.setContent(content);
-
-        mu.sendEmail();
+    /**
+     * 添加附件
+     */
+    private void addAttachments(MimeMessageHelper messageHelper) throws MessagingException {
+        if (attachments == null) {
+            return;
+        }
+        for (Map.Entry<String, String> entry : attachments.entrySet()) {
+            String cid = entry.getKey();
+            String filePath = entry.getValue();
+            if (cid == null || filePath == null) {
+                throw SystemException.of("请确认每个附件的ID和地址是否齐全！");
+            }
+            File file = new File(filePath);
+            if (!file.exists()) {
+                throw SystemException.of("附件{}不存在！", filePath);
+            }
+            messageHelper.addAttachment(cid, new FileSystemResource(file));
+        }
     }
 
-    public static void test3(MailUtil mu) {
-        String subject = "第三封，图片邮件";
-
-        Map<String, String> pictures = new HashMap<>();
-        pictures.put("d1", "D:/work/download/d1.jpg");
-        pictures.put("d2", "D:/work/download/测试图片2.jpg");
-        pictures.put("d3", "D:/work/download/d3.jpg");
-
-        StringBuilder builder = new StringBuilder();
-        builder.append("<html><body>看看下面的图，你会知道花儿为什么是这样红的：<br />");
-        builder.append("<img src=\"cid:d1\" /><br />");
-        builder.append("<img src=\"cid:d2\" /><br />");
-        builder.append("<img src=\"cid:d3\" /><br />");
-        builder.append("</body></html>");
-        String content = builder.toString();
-
-        mu.setSubject(subject);
-        mu.setContent(content);
-        mu.setPictures(pictures);
-
-        mu.sendEmail();
-
-    }
-
-    public static void test4(MailUtil mu) {
-        String subject = "第四封，附件邮件";
-        Map<String, String> attachments = new HashMap<>();
-        attachments.put("d1.jar", "D:/work/download/activation.jar");
-        attachments.put("d2.doc", "C:/Documents and Settings/Administrator/桌面/Java设计模式.doc");
-        StringBuilder builder = new StringBuilder();
-        builder.append("<html><body>看看附件中的资料，你会知道世界为什么是平的。</body></html>");
-        String content = builder.toString();
-
-        mu.setSubject(subject);
-        mu.setContent(content);
-        mu.setAttachments(attachments);
-
-        mu.sendEmail();
-    }
-
-    public static void test5(MailUtil mu) {
-        String subject = "第五封，综合邮件";
-
-        Map<String, String> attachments = new HashMap<>();
-        attachments.put("d1.jar", "D:/work/download/activation.jar");
-        attachments.put("d2.doc",
-            "C:/Documents and Settings/Administrator/桌面/Java设计模式.doc");
-
-        Map<String, String> pictures = new HashMap<>();
-        pictures.put("d1", "D:/work/download/d1.jpg");
-        pictures.put("d2", "D:/work/download/测试图片2.jpg");
-        pictures.put("d3", "D:/work/download/d3.jpg");
-
-        StringBuilder builder = new StringBuilder();
-        builder.append("<html><body>看看附件中的资料，你会知道世界为什么是平的。<br />");
-        builder.append("看看下面的图，你会知道花儿为什么是这样红的：<br />");
-        builder.append("<img src=\"cid:d1\" /><br />");
-        builder.append("<img src=\"cid:d2\" /><br />");
-        builder.append("<img src=\"cid:d3\" /><br />");
-        builder.append("</body></html>");
-        String content = builder.toString();
-
-        mu.setSubject(subject);
-        mu.setContent(content);
-        mu.setPictures(pictures);
-        mu.setAttachments(attachments);
-
-        mu.sendEmail();
-    }
-
-    public static void test6(MailUtil mu) {
-        String subject = "第五封，群发邮件";
-
-        Map<String, String> attachments = new HashMap<>();
-        attachments.put("d1.jar", "D:/work/download/activation.jar");
-        attachments.put("d2.doc",
-            "C:/Documents and Settings/Administrator/桌面/Java设计模式.doc");
-
-        Map<String, String> pictures = new HashMap<>();
-        pictures.put("d1", "D:/work/download/d1.jpg");
-        pictures.put("d2", "D:/work/download/测试图片2.jpg");
-        pictures.put("d3", "D:/work/download/d3.jpg");
-
-        StringBuilder builder = new StringBuilder();
-        builder.append("<html><body>看看附件中的资料，你会知道世界为什么是平的。<br />");
-        builder.append("看看下面的图，你会知道花儿为什么是这样红的：<br />");
-        builder.append("<img src=\"cid:d1\" /><br />");
-        builder.append("<img src=\"cid:d2\" /><br />");
-        builder.append("<img src=\"cid:d3\" /><br />");
-        builder.append("</body></html>");
-        String content = builder.toString();
-
-        mu.setSubject(subject);
-        mu.setContent(content);
-        mu.setPictures(pictures);
-        mu.setAttachments(attachments);
-
-        mu.sendEmail();
+    private static boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
     }
 
 }
