@@ -16,10 +16,6 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.net.URI;
-import java.net.URISyntaxException;
-import java.net.URL;
 import java.util.Base64;
 import java.util.EnumMap;
 
@@ -53,35 +49,6 @@ public class QrCodeUtil {
         BufferedImage bufferedImage = createQrCode(url, BarcodeFormat.CODE_39, 600, 200);
         return bufferedImage2Base64(bufferedImage);
     }
-
-    /**
-     * 小程序二维码base64
-     *
-     * @param urls
-     * @return
-     * @throws IOException
-     */
-    public static String createBase64QrCodeWxapp(String urls) {
-
-        try {
-            URL url = new URI(urls).toURL();
-            // Or whatever size you want to read in at a time.
-            try (
-                InputStream is = url.openStream();
-                ByteArrayOutputStream baos = new ByteArrayOutputStream();
-            ) {
-                byte[] byteChunk = new byte[4096];
-                int i;
-                while ((i = is.read(byteChunk)) > 0) {
-                    baos.write(byteChunk, 0, i);
-                }
-                return Base64.getEncoder().encodeToString(baos.toByteArray());
-            }
-        } catch (IOException | URISyntaxException e) {
-            throw new RuntimeException(e);
-        }
-    }
-
 
     // 文本转 二维码
     public static BufferedImage createQrCode(String txt, BarcodeFormat format, int width, int height) {

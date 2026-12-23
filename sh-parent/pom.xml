@@ -150,11 +150,6 @@
             </dependency>
             <dependency>
                 <groupId>com.wkclz.microapp</groupId>
-                <artifactId>micro-wxapp</artifactId>
-                <version>${microapp.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.wkclz.microapp</groupId>
                 <artifactId>micro-wxmp</artifactId>
                 <version>${microapp.version}</version>
             </dependency>
