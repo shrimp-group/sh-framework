@@ -5,7 +5,6 @@ import com.alibaba.fastjson2.JSONObject;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.BeanUtils;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -116,7 +115,8 @@ public class MapUtil {
         T obj = null;
         try {
             obj = clazz.getDeclaredConstructor().newInstance();
-            BeanUtils.copyProperties(map, obj);
+            // Spring BeanUtils 对 Map 源属内省盲区（无 getter），属性拷贝委托 hutool
+            cn.hutool.core.bean.BeanUtil.copyProperties(map, obj);
         } catch (InstantiationException | IllegalAccessException | InvocationTargetException |
                  NoSuchMethodException e) {
             logger.error(e.getMessage(), e);

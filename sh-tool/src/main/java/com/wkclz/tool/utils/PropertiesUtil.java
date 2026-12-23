@@ -97,7 +97,11 @@ public class PropertiesUtil {
 
         File file = new File(propertiesPath);
         if (!file.exists()) {
-            file.mkdirs();
+            // 只创建父目录，不能把文件路径误作目录创建
+            File parent = file.getParentFile();
+            if (parent != null) {
+                parent.mkdirs();
+            }
             try {
                 boolean newFile = file.createNewFile();
                 if (!newFile) {

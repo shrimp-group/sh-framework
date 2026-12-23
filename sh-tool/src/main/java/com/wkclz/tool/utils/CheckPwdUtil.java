@@ -33,8 +33,9 @@ public class CheckPwdUtil {
 
 
     public CheckPwdUtil(String psw) {
-        this.psw = psw.replaceAll("\\s", "");
-        this.length = psw.length();
+        // null 视为空密码安全处理；length 以去空格后长度为准，与参与打分的字符集一致
+        this.psw = psw == null ? "" : psw.replaceAll("\\s", "");
+        this.length = this.psw.length();
     }
 
     //密码长度积分
@@ -241,29 +242,6 @@ public class CheckPwdUtil {
             }
         }
         return -3 * j;
-    }
-
-    private int jiafen() {
-        System.out.println("密碼字數=" + checkPwdLength());
-        System.out.println("大寫英文字元=" + checkPwdUpper());
-        System.out.println("小写英文字元=" + checkPwdLower());
-        System.out.println("数字字元=" + checkNum());
-        System.out.println("符号字元=" + checkChar());
-        System.out.println("密码中间穿插数字或符号字元=" + checkNumOrCharInStr());
-        System.out.println("已达密码最低要求项目=" + lowerQuest());
-        return 0;
-    }
-
-    private int jianfen() {
-        System.out.println("只有英文字元=" + onlyHasAlp());
-        System.out.println("只有數字字元=" + onlyHasNum());
-        System.out.println("重複字元 (Case Insensitive)=" + repeatDex());
-        System.out.println("连续英文大写字元=" + seriesUpperAlp());
-        System.out.println("连续英文小写字元=" + seriesLowerAlp());
-        System.out.println("连续数字字元=" + seriesNum());
-        System.out.println("連續字母超過三個(如abc,def)=" + seriesAlp2Three());
-        System.out.println("連續數字超過三個(如123,234)=" + seriesNum2Three());
-        return 0;
     }
 
 
