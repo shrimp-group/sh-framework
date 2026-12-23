@@ -74,7 +74,7 @@ classDiagram
 - [场景1] Given 调用 redisHelper.set("key", value, 30, TimeUnit.MINUTES), When 设置成功, Then 返回 true 且 key 在 30 分钟后自动过期
 - [场景2] Given 调用 redisHelper.hSet("user:001", "name", "张三"), When 调用 redisHelper.hGet("user:001", "name"), Then 返回 "张三"
 - [场景3] Given 调用 redisHelper.zAdd("rank", "player1", 95.5), When 调用 redisHelper.zRange("rank", 0, -1, true), Then 返回按分数降序排列的集合
-- [异常场景] Given Redis 连接异常, When 调用 redisHelper.set(), Then 返回 false 而不向上抛出异常（写操作均 try-catch 包裹）
+- [异常场景] Given Redis 连接异常, When 调用 redisHelper 任意方法, Then 异常直接向上抛出（异常透传语义，2026-12-23 起；需容错降级的业务自行 try-catch）
 
 ## 3. 涉及代码与上下文 (AI开发关键)
 为了完成或修改此故事，AI 需要重点阅读以下核心代码文件：
