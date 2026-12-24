@@ -423,7 +423,7 @@ pagehelper:
 | `RedisStreamMessageQueueManager` | sh-redis | Redis Stream 可靠消息队列（消费组 + 自动 XACK + PEL/XCLAIM 重投 + 死信 `{key}:dead`，at-least-once，配置前缀 `sh.redis.queue.*`） |
 | `IpHelper` | sh-web | IP 地址解析（x-forwarded-for 链路） |
 | `RequestHelper` | sh-web | 请求工具（路径匹配、域名解析） |
-| `ResponseHelper` | sh-web | 响应工具（错误写入、Excel 流式输出） |
+| `ResponseHelper` | sh-web | 响应工具（错误写入、文件下载：MIME 按扩展名、失败可控——未提交 reset+抛异常，已提交仅记录） |
 | `RestHelper` | sh-web | REST 接口元数据扫描（提取参数信息、返回类型、泛型信息） |
 | `LocalThreadHelper` | sh-web | 线程上下文（ThreadLocal<ConcurrentHashMap>） |
 | `SpringContextHolder` | sh-spring | Spring 上下文全局持有器（静态获取 Bean） |
