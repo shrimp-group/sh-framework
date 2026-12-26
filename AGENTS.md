@@ -92,7 +92,7 @@ sh-framework/
 │   └── src/main/java/com/wkclz/web/
 │       ├── annotation/        # @AtLeastOneNotNull + Validator
 │       ├── bean/              # IdReq, RemoveReq, UpdateReq, PageReq, EntityResp, RestInfo
-│       ├── config/            # ContextPropagationConfig（异步上下文装饰器）、ShWebMvcConfigurer、ProbePathConfig + ProbePathFilterConfig（探测路径快速短路）
+│       ├── config/            # ContextPropagationConfig（异步上下文装饰器）、ShWebConfig（告警邮件抑制窗口）、ShWebMvcConfigurer、ProbePathConfig（探测路径快速短路）
 │       ├── filter/            # ProbePathFilter（扫描器可疑后缀路径直接 404，不进业务过滤链）
 │       ├── helper/            # IpHelper, RequestHelper, ResponseHelper, RestHelper, LocalThreadHelper
 │       ├── interceptor/       # ThreadLocalCleanupInterceptor（请求完成后清理 LocalThreadHelper）
@@ -446,7 +446,7 @@ pagehelper:
 | `sh.redis.*` | sh-redis | Redis 配置 |
 | `sh.xxl-job.*` | sh-xxljob | XXL-Job 配置 |
 | `SH_CONFIG_DECRYPT_PASSWORD`（环境变量） | sh-spring | 敏感配置解密口令（唯一来源，无配置文件入口） |
-| `alarm.email.*` | sh-spring | 告警邮件配置 |
+| `alarm.email.*` | sh-spring / sh-web | 告警邮件配置（suppress-window-seconds 由 sh-web ShWebConfig 读取） |
 | `spring.application.name` | sh-spring | 应用名（XXL-Job appName 默认取此值） |
 | `spring.profiles.active` | sh-spring | 环境标识（推断 EnvType） |
 

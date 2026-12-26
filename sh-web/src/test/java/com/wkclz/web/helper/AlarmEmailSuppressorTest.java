@@ -1,7 +1,9 @@
 package com.wkclz.web.helper;
 
+import com.wkclz.web.config.ShWebConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -15,10 +17,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @DisplayName("AlarmEmailSuppressor 测试")
 class AlarmEmailSuppressorTest {
 
+    private AlarmEmailSuppressor newSuppressor(long windowSeconds) {
+        ShWebConfig config = new ShWebConfig();
+        config.setWindowSeconds(windowSeconds);
+        AlarmEmailSuppressor suppressor = new AlarmEmailSuppressor();
+        ReflectionTestUtils.setField(suppressor, "shWebConfig", config);
+        return suppressor;
+    }
+
     @Test
     @DisplayName("窗口内首封发送，重复指纹抑制，不同指纹互不影响")
     void firstSendThenSuppress() {
-        AlarmEmailSuppressor suppressor = new AlarmEmailSuppressor(60);
+        AlarmEmailSuppressor suppressor = newSuppressor(60);
         String fpA = "app:ExA";
         String fpB = "app:ExB";
 
@@ -37,7 +47,7 @@ class AlarmEmailSuppressorTest {
     @Test
     @DisplayName("窗口过期后重发，并携带上一窗口总次数")
     void windowExpireResendWithAggregate() throws InterruptedException {
-        AlarmEmailSuppressor suppressor = new AlarmEmailSuppressor(1);
+        AlarmEmailSuppressor suppressor = newSuppressor(1);
         String fp = "app:ExA";
 
         assertTrue(suppressor.tryAcquire(fp).send());

@@ -1,5 +1,7 @@
 package com.wkclz.web.helper;
 
+import com.wkclz.web.config.ShWebConfig;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +22,9 @@ import java.util.concurrent.atomic.AtomicLong;
 @Component
 public class AlarmEmailSuppressor {
 
+    @Resource
+    private ShWebConfig shWebConfig;
+
     /** 告警发送决策：send=false 时抑制；send=true 时 prevWindowTotal 为上一窗口总次数（首窗为 0） */
     public record Decision(boolean send, long prevWindowTotal) {
         static Decision suppress() {
@@ -30,13 +35,6 @@ public class AlarmEmailSuppressor {
     /** 指纹 → 窗口状态 */
     private final Map<String, WindowState> windows = new ConcurrentHashMap<>();
 
-    /** 抑制窗口时长（毫秒） */
-    private final long windowMillis;
-
-    public AlarmEmailSuppressor(long windowSeconds) {
-        this.windowMillis = windowSeconds * 1000;
-    }
-
     /**
      * 告警发送决策：窗口内首封返回 send=true 并携带上一窗口总次数，其余返回 send=false
      *
@@ -46,7 +44,7 @@ public class AlarmEmailSuppressor {
     public Decision tryAcquire(String fingerprint) {
         long now = System.currentTimeMillis();
         WindowState state = windows.compute(fingerprint, (k, old) -> {
-            if (old == null || now - old.windowStart >= windowMillis) {
+            if (old == null || now - old.windowStart >= shWebConfig.getWindowSeconds() * 1000) {
                 return new WindowState(now, old == null ? 0 : old.count.get());
             }
             return old;
