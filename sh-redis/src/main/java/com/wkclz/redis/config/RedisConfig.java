@@ -12,7 +12,6 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.stream.MapRecord;
 import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.data.redis.stream.StreamMessageListenerContainer;
 
@@ -48,13 +47,6 @@ public class RedisConfig {
     /** watchdog 模式锁 TTL（毫秒），续期周期 = TTL/3 */
     @Value("${sh.redis.lock.watchdog-timeout:30000}")
     private long lockWatchdogTimeout;
-
-    @Bean
-    public RedisMessageListenerContainer redisMessageListenerContainer(RedisConnectionFactory connectionFactory) {
-        RedisMessageListenerContainer container = new RedisMessageListenerContainer();
-        container.setConnectionFactory(connectionFactory);
-        return container;
-    }
 
     /**
      * Redis Stream 消息监听容器，承载 RedisStreamMessageQueueManager 的全部订阅，
